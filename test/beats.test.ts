@@ -21,7 +21,7 @@ async function montar(agentes: Record<string, string>, o: { t0?: number; correr?
   const beats = crearBeats({ cwd, ahora: () => reloj.t, programar: (fn) => { tick = fn; return () => { tick = async () => {}; }; },
     correr: o.correr ?? (async (a, tarea) => { corridas.push({ agente: a.nombre, tarea }); return `${a.nombre} listo`; }) });
   beats.onResultado((r) => resultados.push(r));
-  await new Promise((r) => setTimeout(r, 50));  // la revisión inicial al abrir
+  await beats.inicial;  // la revisión al abrir ya vio los agentes a la hora t0
   return { cwd, beats, reloj, corridas, resultados, tick: () => tick(), avanzar: (ms: number) => { reloj.t += ms; return tick(); } };
 }
 
@@ -88,13 +88,13 @@ it("pausado no corre programado y pausar reescribe solo esa línea", async () =>
 });
 
 it("un beat en curso no se duplica", async () => {
-  let soltar!: () => void;
+  let soltar: (() => void) | undefined;
   const m = await montar({ a: md("manual") }, { correr: () => new Promise((r) => { soltar = () => r("ok"); }) });
   const p1 = m.beats.correrYa("a");
-  await new Promise((r) => setTimeout(r, 20));
+  while (!soltar) await new Promise((r) => setTimeout(r, 10));  // espera a que correr() arranque de verdad
   await m.beats.correrYa("a");  // vuelve de una: ya corre
   expect(m.beats.listar()[0].ultimo!.estado).toBe("corriendo");
-  soltar(); await p1;
+  soltar!(); await p1;
   expect(m.resultados.length).toBe(1);
 });
 

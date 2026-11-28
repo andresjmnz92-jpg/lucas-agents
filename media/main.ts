@@ -33,23 +33,27 @@ const TIPS: Clave[] = ["tip.1", "tip.2", "tip.3", "tip.4", "tip.5"];
 document.body.innerHTML = `
 <header>${robot(1)}${wordmark(2)}<span id="titulo" data-tt="titulo.renombrar" data-t="hdr.nueva"></span>
 <button class="icono" id="bAgentes" data-tt="hdr.squads" aria-pressed="false">${ICONO.agentes}</button><button class="icono" id="bHist" data-tt="hdr.historial">${ICONO.hist}</button><button class="icono" id="bNuevo" data-tt="hdr.nueva">${ICONO.nuevo}</button><button class="icono" id="bRemoto" data-tt="hdr.remoto">${ICONO.movil}</button><button class="icono" id="bCfg" data-tt="hdr.cuentas">${ICONO.cfg}</button></header>
-<div id="cuentas" hidden></div>
-<div id="aviso" hidden><span data-t="aviso.plantilla"></span>
-<div class="botones"><button class="primario" data-a="actualizarPlantilla" data-t="aviso.actualizar"></button><button data-t="cerrar"></button></div></div>
+<div id="cuentas" class="pantalla" hidden></div>
+<div id="bienvenida" class="pantalla" hidden></div>
 <div id="lista" hidden></div>
 <section id="agentes" hidden></section>
 <main id="hilo"></main>
 <button id="bAbajo" data-tt="abajo" hidden>↓</button>
 <div id="soltar" data-t="soltar" hidden></div>
 <footer><ul id="sugerencias" hidden></ul><div id="menuMas" hidden><button data-a="adjuntarArchivo" data-t="mas.archivo"></button><button data-a="adjuntarSeleccion" data-t="mas.seleccion"></button><button data-a="pegar" data-t="mas.pegar"></button><input type="file" id="archivo" accept="image/*" multiple hidden></div>
+<div class="menu-motor" id="menuClaude" hidden><b>${avatar("claude")} Claude</b>
+<label><span data-t="sel.eleccion"></span><select id="sEleccion"><option value="lucas" data-t="sel.lucas"></option><option value="preguntar" data-t="sel.preguntar"></option><option value="fijo" data-t="sel.fijo"></option></select></label>
+<label><span data-t="sel.modelo"></span><select id="sModelo"></select></label>
+<label><span data-t="sel.esfuerzo"></span><select id="sEsfuerzo"></select></label>
+<label><span data-t="sel.permisos"></span><select id="sPermisos"><option value="default" data-t="perm.default"></option><option value="acceptEdits" data-t="perm.acceptEdits"></option><option value="auto" data-t="perm.auto"></option><option value="bypassPermissions" data-t="perm.bypass"></option></select></label></div>
+<div class="menu-motor" id="menuCodex" hidden><b>${avatar("codex")} Codex</b>
+<label><span data-t="codex.modelo"></span><select id="sCodexModelo"></select></label>
+<label><span data-t="codex.esfuerzo"></span><select id="sCodexEsfuerzo"></select></label>
+<label><span data-t="codex.sandbox"></span><select id="sCodexSandbox"><option value="read-only" data-t="sb.leer"></option><option value="workspace-write" data-t="sb.escribir"></option><option value="danger-full-access" data-t="sb.total"></option></select></label></div>
 <div class="caja"><div id="miniaturas"></div><textarea id="caja" rows="1"></textarea>
 <div class="fila"><button class="icono" id="bMas" data-tt="adjuntar">+</button><button class="icono" id="bSlash" data-tt="comandos">/</button>
-<span class="grupo" title="Claude">${avatar("claude")}<select id="sEleccion" class="chip" data-tt="sel.eleccion">
-<option value="lucas" data-t="sel.lucas"></option><option value="preguntar" data-t="sel.preguntar"></option><option value="fijo" data-t="sel.fijo"></option></select><select id="sModelo" class="chip" data-tt="sel.modelo"></select><select id="sEsfuerzo" class="chip" data-tt="sel.esfuerzo"></select>
-<select id="sPermisos" class="chip" data-tt="sel.permisos">
-<option value="default" data-t="perm.default"></option><option value="acceptEdits" data-t="perm.acceptEdits"></option><option value="auto" data-t="perm.auto"></option><option value="bypassPermissions" data-t="perm.bypass"></option></select></span>
-<span class="grupo" id="chipsCodex" title="Codex (GPT)" hidden>${avatar("codex")}<select id="sCodexModelo" class="chip" data-tt="codex.modelo"></select><select id="sCodexEsfuerzo" class="chip" data-tt="codex.esfuerzo"></select>
-<select id="sCodexSandbox" class="chip" data-tt="codex.sandbox"><option value="read-only" data-t="sb.leer"></option><option value="workspace-write" data-t="sb.escribir"></option><option value="danger-full-access" data-t="sb.total"></option></select></span>
+<button class="chip motor" id="bClaude" data-menu="menuClaude">${avatar("claude")}<span></span><i>▾</i></button>
+<button class="chip motor" id="chipsCodex" data-menu="menuCodex" hidden>${avatar("codex")}<span></span><i>▾</i></button>
 <button id="bEnviar">${ICONO.enviar}</button></div></div></footer>`;
 const $ = (id: string) => document.getElementById(id)!;
 function traducir() {
@@ -144,6 +148,8 @@ function pintar(e: Evento) {
     if (!v) { v = { el: burbuja(e.de), texto: "" }; vivo.set(e.de, v); }
     v.texto += e.texto;
     conCopiar(v.el.querySelector(".cuerpo")!, v.texto); abajo();
+  } else if (e.t === "mensaje" && e.de === "sistema") {  // avisos de Lucas (migración, actualización): una línea suave, sin avatar
+    agregar(h("div", "aviso-suave")).textContent = e.texto;
   } else if (e.t === "mensaje") {
     const v = vivo.get(e.de); vivo.delete(e.de);
     if (e.de === "usuario") return conCopiar(burbuja("usuario").querySelector(".cuerpo")!, e.texto);
@@ -254,10 +260,24 @@ function pintarPrefs() {
   $("chipsCodex").hidden = !codexModelos;
   peligro();
 }
+/** Los chips muestran solo lo esencial ("Claude · Auto", "Codex · GPT por defecto"); el resto vive en su menú. */
 function peligro() {
-  sel("sPermisos").classList.toggle("peligro", sel("sPermisos").value === "bypassPermissions");
-  sel("sCodexSandbox").classList.toggle("peligro", sel("sCodexSandbox").value === "danger-full-access");
+  const pc = sel("sPermisos").value === "bypassPermissions", px = sel("sCodexSandbox").value === "danger-full-access";
+  sel("sPermisos").classList.toggle("peligro", pc); sel("sCodexSandbox").classList.toggle("peligro", px);
+  const modelo = sel("sModelo").selectedOptions[0]?.text ?? t("auto");
+  $("bClaude").classList.toggle("peligro", pc); $("bClaude").querySelector("span")!.textContent = `${pc ? "⚠ " : ""}Claude · ${modelo}`;
+  const cx = codexModelos?.find((m) => m.slug === prefs.codexModelo)?.nombre ?? t("chip.gpt");
+  $("chipsCodex").classList.toggle("peligro", px); $("chipsCodex").querySelector("span")!.textContent = `${px ? "⚠ " : ""}Codex · ${cx}`;
 }
+document.querySelectorAll<HTMLElement>("button.motor").forEach((b) => b.addEventListener("click", (ev) => {
+  ev.stopPropagation();
+  const m = $(b.dataset.menu!), abrir = m.hidden;
+  document.querySelectorAll<HTMLElement>(".menu-motor").forEach((x) => (x.hidden = true));
+  m.hidden = !abrir;
+}));
+document.addEventListener("click", (ev) => {
+  if (!(ev.target as HTMLElement).closest(".menu-motor")) document.querySelectorAll<HTMLElement>(".menu-motor").forEach((x) => (x.hidden = true));
+});
 const CAMPOS: [string, keyof Prefs][] = [["sEleccion", "eleccion"], ["sModelo", "modelo"], ["sEsfuerzo", "esfuerzo"], ["sPermisos", "permisos"], ["sCodexModelo", "codexModelo"], ["sCodexEsfuerzo", "codexEsfuerzo"], ["sCodexSandbox", "codexSandbox"]];
 for (const [id, k] of CAMPOS) sel(id).addEventListener("change", () => {
   prefs = { ...prefs, [k]: sel(id).value || undefined };
@@ -286,15 +306,14 @@ window.addEventListener("message", ({ data: m }) => {
     codexModelos = m.codex; pintarPrefs(); ponerTrabajando(m.trabajando);
     caja.placeholder = t("caja.ph", { n: orquestador });
     if (!hilo.childElementCount) vacio();
-    if (m.plantillaVieja) $("aviso").hidden = false;
   }
   if (m.t === "reset") { vivo.clear(); pensando.remove(); titulo.dataset.t = "hdr.nueva"; titulo.textContent = t("hdr.nueva");
     if (m.eventos.length) { hilo.innerHTML = ""; m.eventos.forEach(pintar); } else vacio(); }
   if (m.t === "insertar") { caja.setRangeText(m.texto, caja.selectionStart, caja.selectionEnd, "end"); crecer(); caja.focus(); }
   if (m.t === "imagen") { imagenes.push({ tipo: m.tipo, datos: m.datos, url: `data:${m.tipo};base64,${m.datos}` }); pintarMiniaturas(); }
   if (m.t === "sinCarpeta") { vacio(t("vacio.carpeta")); caja.disabled = true; }
-  if (m.t === "cuentas") { estadoCuentas = m.cuentas; pintarCuentas(m.cuentas); }
-  if (m.t === "idioma") { aplicarIdioma(m.idioma); if (!cuentas.hidden) post({ t: "configurar" }); }
+  if (m.t === "cuentas") recibirCuentas(m.cuentas, m.vista);
+  if (m.t === "idioma") aplicarIdioma(m.idioma);
   if (m.t === "diffTexto") conCopiar(agregar(h("div", "tarjeta md")), `**${m.archivo}**\n\n\`\`\`diff\n${m.texto || t("sin.diff")}\n\`\`\``);
   if (m.t === "hilos") {
     lista.innerHTML = m.lista.length ? "" : `<p>${t("sin.hilos")}</p>`;
@@ -314,30 +333,90 @@ function haceCuanto(ts: number) {
   return min < 1 ? t("ahora") : min < 60 ? t("hace.min", { n: min }) : min < 1440 ? t("hace.h", { n: Math.round(min / 60) }) : t("hace.d", { n: Math.round(min / 1440) });
 }
 
-// ---------- cuentas (API key o suscripción, por motor) ----------
-const cuentas = $("cuentas");
-let idiomaActual = "es", ultimasCuentas: Record<string, { modo: string; ok: boolean; texto: string }> | undefined;
-function pintarCuentas(c: Record<string, { modo: string; ok: boolean; texto: string }>) {
-  ultimasCuentas = c;
-  cuentas.innerHTML = `<label class="idioma">${t("idioma")} <select class="chip"><option value="es">Español</option><option value="en">English</option><option value="pt">Português</option></select></label>`;
-  const si = cuentas.querySelector("select")!; si.value = idiomaActual;
+// ---------- cuentas y bienvenida (suscripción del CLI o API key, por motor) ----------
+type Cuenta = { modo: string; ok: boolean; texto: string; instalado: boolean; cuenta?: string };
+type Motor = "claude" | "codex";
+const MOTORES: [Motor, string][] = [["claude", "Claude"], ["codex", "Codex"]];
+const INSTALAR: Record<Motor, string> = { claude: "npm i -g @anthropic-ai/claude-code", codex: "npm i -g @openai/codex" };
+const cuentas = $("cuentas"), bienvenida = $("bienvenida");
+let idiomaActual = "es", ultimasCuentas: Record<Motor, Cuenta> | undefined, paso = 1;
+const esperando = new Set<Motor>();  // login abierto en la terminal: el host sondea y responde con las cuentas
+
+function recibirCuentas(c: Record<Motor, Cuenta>, vista?: "cuentas" | "bienvenida") {
+  ultimasCuentas = c; estadoCuentas = c; esperando.clear();
+  if (vista === "bienvenida" && !web) { paso = 1; bienvenida.hidden = false; }
+  if (vista === "cuentas") { bienvenida.hidden = true; cuentas.hidden = false; }
+  if (!cuentas.hidden) pintarCuentas(c);
+  if (!bienvenida.hidden) pintarBienvenida();
+  if (!panel.hidden) pintarAgentes();
+}
+const accion = (motor: Motor, a: string) => {
+  if (a === "copiar") return void navigator.clipboard.writeText(INSTALAR[motor]);
+  if (a === "login") esperando.add(motor);
+  post({ t: "cuenta", motor, accion: a });
+  if (!cuentas.hidden && ultimasCuentas) pintarCuentas(ultimasCuentas);
+  if (!bienvenida.hidden) pintarBienvenida();
+};
+const botonesAccion = (raiz: HTMLElement, motor: Motor) => raiz.querySelectorAll<HTMLElement>("[data-c]").forEach((b) =>
+  b.addEventListener("click", () => { accion(motor, b.dataset.c!); if (b.dataset.c === "copiar") b.textContent = t("copiado"); }));
+/** Lo que falta para conectar un motor: instalarlo, o iniciar sesión (o una API key). */
+function conectar(motor: Motor, c: Cuenta, grande: boolean) {
+  if (!c.instalado) return `<p class="nota">${t(motor === "claude" ? "ob.noinstalado.claude" : "ob.noinstalado.codex")}</p><code class="comando">${INSTALAR[motor]}</code>
+    <div class="botones"><button data-c="copiar">${t("ob.copiar")}</button><button data-c="comprobar">${t("ob.comprobar")}</button></div>`;
+  if (esperando.has(motor)) return `<p class="esperando">${robot(1, "anima")}<span>${t("ob.esperando")}</span></p>`;
+  return `<div class="botones${grande ? " columna" : ""}"><button class="primario${grande ? " grande" : ""}" data-c="login">${t(grande ? (motor === "claude" ? "ob.login.claude" : "ob.login.codex") : "c.login")}</button>
+    <button class="enlace" data-c="apikey">${t("ob.apikey")}</button></div>`;
+}
+const quienConectado = (c: Cuenta) => c.cuenta ? t("ob.conectado.como", { c: escapar(c.cuenta) }) : t("ob.conectado");
+
+function pintarCuentas(c: Record<Motor, Cuenta>) {
+  cuentas.innerHTML = `<div class="barra-pantalla"><b>${t("hdr.cuentas")}</b><span class="esp"></span><button class="icono cerrar" title="${t("cerrar")}" aria-label="${t("cerrar")}">✕</button></div>
+    <div class="contenido-pantalla"><label class="idioma">${t("idioma")} <select><option value="es">Español</option><option value="en">English</option><option value="pt">Português</option></select></label></div>`;
+  const cont = cuentas.querySelector<HTMLElement>(".contenido-pantalla")!, si = cuentas.querySelector("select")!;
+  si.value = idiomaActual;
   si.addEventListener("change", () => { aplicarIdioma(si.value); post({ t: "idioma", idioma: si.value }); });
-  for (const [motor, nombre] of [["claude", "Claude"], ["codex", "Codex"]]) {
-    const { modo, ok, texto } = c[motor];
-    const b = h("div", "cuenta", `<div><b>${nombre}</b> <span class="${ok ? "ok" : "falta"}">${t(ok ? "cuenta.listo" : "cuenta.falta")}</span>
-      <span class="modo"></span></div><div class="texto"></div>
-      <div class="botones"><button data-a="apikey">${t("cuenta.apikey")}</button><button data-a="suscripcion">${t("cuenta.suscripcion")}</button><button data-a="borrar">${t("cuenta.borrar")}</button></div>
-      ${motor === "claude" ? `<p class="aviso">${escapar(t("aviso.claude"))}</p>` : ""}`);
-    b.querySelector(".modo")!.textContent = `(${t(modo === "apikey" ? "modo.apikey" : "modo.suscripcion")})`;
-    b.querySelector(".texto")!.textContent = texto;
-    b.querySelectorAll("button").forEach((x) => x.addEventListener("click", () => post({ t: "cuenta", motor, accion: x.dataset.a })));
-    cuentas.append(b);
+  cuentas.querySelector(".cerrar")!.addEventListener("click", () => (cuentas.hidden = true));
+  for (const [motor, nombre] of MOTORES) {
+    const x = c[motor], metodo = t(x.modo === "apikey" ? "c.apikey" : "c.suscripcion");
+    const card = h("div", `tarjeta-motor ${motor}`, `<div class="cab">${avatar(motor)}<b>${nombre}</b><span class="esp"></span>
+      <span class="estado ${x.ok ? "ok" : "falta"}">${t(x.ok ? "ob.conectado" : "ob.noconectado")}</span></div>
+      ${x.ok ? `<div class="dato">${x.cuenta ? t("c.cuenta", { c: escapar(x.cuenta) }) : escapar(x.texto)}</div><div class="dato">${t("c.metodo", { x: metodo })}</div>
+        <div class="botones">${x.modo === "apikey" ? `<button data-c="login">${t("c.login")}</button>` : `<button data-c="apikey">${t("c.aapikey")}</button>`}
+        <button data-c="olvidar" title="${t("c.olvidar.d")}">${t("c.olvidar")}</button></div>`
+      : conectar(motor, x, false)}`);
+    botonesAccion(card, motor);
+    cont.append(card);
   }
-  const cerrar = h("button", "", t("cerrar")); cerrar.addEventListener("click", () => (cuentas.hidden = true));
-  cuentas.append(cerrar);
-  cuentas.hidden = false;
+  cont.append(h("p", "ayuda", escapar(t("aviso.claude"))));
 }
 $("bCfg").addEventListener("click", () => (cuentas.hidden ? post({ t: "configurar" }) : (cuentas.hidden = true)));
+
+function pintarBienvenida() {
+  const c = ultimasCuentas;
+  if (!c) return;
+  const titulo = (["ob.idioma.t", "ob.claude.t", "ob.codex.t", "ob.listo.t"] as const)[paso - 1], desc = (["ob.idioma.d", "ob.claude.d", "ob.codex.d", "ob.listo.d"] as const)[paso - 1];
+  const motor: Motor | undefined = paso === 2 ? "claude" : paso === 3 ? "codex" : undefined;
+  const cuerpo = paso === 1
+    ? `<div class="idiomas">${[["es", "Español"], ["en", "English"], ["pt", "Português"]].map(([v, n]) => `<button class="opcion${v === idiomaActual ? " elegida" : ""}" data-i="${v}">${n}</button>`).join("")}</div>`
+    : motor ? (c[motor].ok ? `<p class="conectado">✔ ${quienConectado(c[motor])}</p>` : conectar(motor, c[motor], true))
+    : `<div class="resumen-ob">${MOTORES.map(([m, n]) => `<div class="${c[m].ok ? "ok" : "no"}">${avatar(m)}<b>${n}</b><span class="esp"></span><span>${c[m].ok ? `✔ ${quienConectado(c[m])}` : `— ${t("ob.noconectado")}`}</span></div>`).join("")}</div>
+      ${c.claude.ok ? "" : `<p class="nota">${t("ob.sinclaude")}</p>`}`;
+  const siguiente = paso === 4 ? t("ob.empezar") : paso === 3 && !c.codex.ok ? t("ob.saltar") : t("ob.siguiente");
+  bienvenida.innerHTML = `<div class="progreso">${[1, 2, 3, 4].map((n) => `<span class="${n <= paso ? "hecho" : ""}"></span>`).join("")}</div>
+    <div class="contenido-pantalla ob"><small class="nota">${t("ob.paso", { n: paso })}</small>${robot(paso === 4 ? 6 : 4, "parpadea")}${paso === 1 ? wordmark(3) : ""}
+      <h2>${t(titulo)}</h2><p class="nota">${t(desc)}</p><div class="paso">${cuerpo}</div></div>
+    <div class="nav-ob"><button data-n="atras"${paso === 1 ? " hidden" : ""}>${t("ob.atras")}</button><span class="esp"></span><button class="primario" data-n="siguiente">${siguiente}</button></div>`;
+  if (motor) botonesAccion(bienvenida, motor);
+  bienvenida.querySelectorAll<HTMLElement>("[data-i]").forEach((b) => b.addEventListener("click", () => {
+    aplicarIdioma(b.dataset.i!); post({ t: "idioma", idioma: b.dataset.i });
+  }));
+  bienvenida.querySelectorAll<HTMLElement>("[data-n]").forEach((b) => b.addEventListener("click", () => {
+    if (b.dataset.n === "atras") paso--;
+    else if (paso < 4) paso++;
+    else { bienvenida.hidden = true; post({ t: "bienvenidaLista" }); if (hilo.querySelector(".vacio")) vacio(); caja.focus(); return; }
+    pintarBienvenida();
+  }));
+}
 
 // ---------- caja de entrada ----------
 function crecer() { caja.style.height = "auto"; caja.style.height = `${Math.min(caja.scrollHeight, 240)}px`; }
@@ -429,12 +508,6 @@ $("bSlash").addEventListener("click", () => { caja.value = "/"; caja.focus(); ca
 const archivo = $("archivo") as HTMLInputElement;
 archivo.addEventListener("change", () => { [...archivo.files ?? []].forEach(agregarImagen); archivo.value = ""; });
 if (web) { $("bRemoto").hidden = true; menuMas.querySelector<HTMLElement>('[data-a="adjuntarSeleccion"]')!.hidden = true; }
-$("aviso").addEventListener("click", (ev) => {
-  const b = (ev.target as HTMLElement).closest("button");
-  if (!b) return;
-  if (b.dataset.a) post({ t: b.dataset.a });
-  $("aviso").hidden = true;
-});
 $("bRemoto").addEventListener("click", () => post({ t: "remoto" }));
 $("bNuevo").addEventListener("click", () => post({ t: "nuevo" }));
 $("bHist").addEventListener("click", () => (lista.hidden ? post({ t: "historial" }) : (lista.hidden = true)));
@@ -531,7 +604,9 @@ function pintarAgentes() {
   }
   pintarSquads(panel, { equipos, lucas, tarjetas, trabajando, cuentas: estadoCuentas, post, abrir: (n) => popups.abrir(n), nuevoSuelto: formulario,
     nuevoSquad: formSquad });
+  if (Date.now() - armando < 90_000) panel.prepend(h("p", "aviso-suave", t("fe.armando")));  // recién creado: el Manager corre su primer beat
 }
+let armando = 0;
 function formSquad() {
   formAbierto = true;
   formularioEquipo(panel, (modelos.length ? modelos : MODELOS_FIJOS).filter((m) => m.value !== "default").map((m): [string, string] => [m.value, m.displayName]),
@@ -597,7 +672,8 @@ window.addEventListener("message", ({ data: m }) => {
   }
   if (m.t === "verAgentes") verAgentes(true);
   if (m.t === "verChat") verAgentes(false);
-  if (m.t === "creado") { formAbierto = false; pintarAgentes(); }
+  if (m.t === "creado") { formAbierto = false; pintarAgentes();
+    if (String(m.nombre).startsWith("manager-")) { armando = Date.now(); pintarAgentes(); } }
   if (m.t === "crearError") { const e = $("errorCrear"); e.textContent = m.texto; e.hidden = false; }
   if (m.t === "beat") {  // aviso en el chat (y en el celular) al terminar un beat
     const r = m.r as ResultadoBeat;
@@ -622,6 +698,7 @@ function aplicarIdioma(i: string) {
   } else if (!panel.hidden) pintarAgentes();
   popups.repintar();
   if (!cuentas.hidden && ultimasCuentas) pintarCuentas(ultimasCuentas);
+  if (!bienvenida.hidden) pintarBienvenida();
 }
 
 vacio();

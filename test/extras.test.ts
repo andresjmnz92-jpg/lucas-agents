@@ -120,7 +120,7 @@ if(/Remove-Item|rm /.test(x.tool_input.command))process.stdout.write(JSON.string
     `\\{matcher='\\^\\(\\?:Bash\\)\\$',hooks=\\[\\{type='command',command='${runner} ${t}/[0-9a-f]{16}/no-borrar\\.mjs',timeout=30\\}\\]\\}\\]${q}$`));
   expect(argsCodex({ tarea: "x", sandbox: "read-only", extra: args }).slice(-4)).toEqual([...args, "-"]);
   expect(await argsHooksCodex(cwd, { ...a, dir: undefined })).toEqual([]);
-});
+}, 15_000);  // varios procesos node reales: ~1,5 s en reposo, más de 5 s con la suite en paralelo
 
 it("tool: stdin/stdout, timeout, recorte de salida y ruta fuera rechazada", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "tool-")), raiz = join(cwd, "tools");
@@ -176,7 +176,7 @@ it("#13/#14 corredor Codex: null, [], \"deny\", decisión sin envolver, ask o {}
   expect((await correrRunner("", {})).salida).toBe("");
   expect((await correrRunner(`process.stdout.write('{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"}}')`, {})).salida).toBe("");
   expect((await correrRunner(undefined, { tool_input: null })).codigo).toBe(0);  // entrada rara: tampoco revienta
-});
+}, 20_000);  // 11 procesos node en serie: ~4 s en reposo, más de 5 s con la suite en paralelo
 
 it("#14 ejecutarHook formato Lucas: null, [] o permitir no booleano niegan", async () => {
   const { cwd, dir, agente } = await montar();

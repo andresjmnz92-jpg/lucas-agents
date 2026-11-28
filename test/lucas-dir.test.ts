@@ -38,7 +38,7 @@ it("migra .multiagente/ a .lucas/ y deja el original en .multiagente.migrado", a
   expect(await listarEquipos(cwd)).toMatchObject([{ nombre: "prueba", mision: "Saludar.", manager: "manager-prueba", miembros: ["saludador-prueba"] }]);
   expect(await readFile(join(cwd, ".lucas", "squads", "prueba", "SQUAD.md"), "utf8")).toMatch(/## Plan\n1\. Contratar a saludador-prueba/);
   expect(await leerInbox(cwd, "prueba")).toHaveLength(1);
-});
+}, 15_000);  // copia y renombra un árbol real en disco: ~0,3 s en reposo, hasta 5 s con la suite en paralelo en Windows
 
 it("no migra si ya hay .lucas/ o si no hay nada viejo", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "migrar-"));

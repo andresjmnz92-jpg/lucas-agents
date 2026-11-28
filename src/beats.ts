@@ -120,9 +120,11 @@ export function crearBeats(o: {
     if (!(await Hilo.leer(hilo.archivo)).length) await hilo.agregar({ t: "titulo", texto: t("m.beat.titulo", { n: nombre }), ts: ahora() });
     const quien = typeof origen === "object" ? origen.agente : origen === "manual" ? "usuario" : "beat";
     const memoria = a.dir ? await memoriaReciente(a.dir, ahora()) : "";
+    // El Manager lee en cada beat el brief completo del squad (misión y plan), que no cabe en su rol corto.
+    const squad = a.manager && a.equipo ? (await readFile(join(dirSquad(o.cwd, a.equipo), "SQUAD.md"), "utf8").catch(() => "")).trim() : "";
     const tarea = (nota ? `${a.beat!.tarea}\n\n${t("m.beat.nota", { q: quien === "usuario" ? t("m.usuario") : quien, x: nota })}` : a.beat!.tarea) + (!a.dir ? ""
       : `${memoria ? `\n\n${t("m.beat.memoria", { r: rutaMemoria(a.dir, ahora()) })}\n${memoria}` : ""}\n\n${t("m.beat.final")}`)
-      + `\n\n${t("m.beat.ahora")}`;
+      + (squad ? `\n\n${t("m.beat.squad")}\n${squad}` : "") + `\n\n${t("m.beat.ahora")}`;
     const despertados: Promise<void>[] = [];
     const despertar = async (otro: string, n: string) => {
       const b = agentes.find((x) => x.nombre === otro);
@@ -167,7 +169,7 @@ export function crearBeats(o: {
   }
   const cancelar = (o.programar ?? ((fn, ms) => { const t = setInterval(fn, ms); return () => clearInterval(t); }))(
     () => revisar().catch(() => {}), MINUTO);
-  void revisar().catch(() => {});  // al abrir: corre lo que quedó pendiente (solo uno por agente)
+  const inicial = revisar().catch(() => {});  // al abrir: corre lo que quedó pendiente (solo uno por agente)
 
   async function editarCabecera(nombre: string, campo: string, valor: string) {
     const a = agentes.find((x) => x.nombre === nombre);
@@ -235,6 +237,7 @@ export function crearBeats(o: {
     onCambio: (fn) => { cambios.push(fn); },
     onResultado: (fn) => { resultados.push(fn); },
     detener: () => { cancelar(); abort.abort(); },
+    inicial,
   };
 }
 

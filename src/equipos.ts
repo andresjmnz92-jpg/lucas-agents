@@ -6,13 +6,17 @@ import { join } from "node:path";
 import { appendFile, mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { parsearFrecuencia, type Agente } from "./agentes";
 import { t } from "../media/i18n";
-import { cargarTodos, corto, dirArchivados, dirSquad, dirSquads, leerMision, rutaSquad, SUELTOS, textoSquad } from "./lucas-dir";
+import { cargarTodos, corto, dirArchivados, dirSquad, dirSquads, leerMision, leerTope, rutaSquad, SUELTOS, textoSquad, TOPE_EQUIPO, TOPE_MAX, topeGuardado, topeValido } from "./lucas-dir";
 import type { Beats, Frecuencia } from "./beats-tipos";
 import type { HerramientaSdk, ModeloAlCrear, PedirPermiso } from "./claude";
 import type { Resolver } from "./motor";
 import type { Asignar } from "./beats";
 
-export const TOPE_EQUIPO = 6;
+export { TOPE_EQUIPO };
+/** La misión es el brief del squad (va completa a SQUAD.md); el rol del Manager sigue corto. */
+export const MAX_MISION = 2000;
+const validarMision = (m: string) => { if (m.trim().length > MAX_MISION) throw new Error(t("m.mision.larga", { n: m.trim().length, max: MAX_MISION })); };
+const validarTope = (n?: number) => { if (n !== undefined && !topeValido(n)) throw new Error(t("m.squad.tope", { n, max: TOPE_MAX })); };
 export interface Reporte { equipo: string; de: string; texto: string; ts: number }
 export interface Equipo { nombre: string; mision: string; manager?: string; miembros: string[]; inbox: Reporte[]; aviso?: string }
 
@@ -44,7 +48,7 @@ export async function agregarInbox(cwd: string, r: Reporte) {
 /** El plan va en SQUAD.md, debajo de la misión. */
 export async function guardarPlan(cwd: string, equipo: string, texto: string) {
   await mkdir(dirEquipo(cwd, equipo), { recursive: true });
-  await writeFile(rutaPlan(cwd, equipo), textoSquad(equipo, await leerMision(cwd, equipo), texto), "utf8");
+  await writeFile(rutaPlan(cwd, equipo), textoSquad(equipo, await leerMision(cwd, equipo), texto, topeGuardado(cwd, equipo)), "utf8");
 }
 
 /** Squads con su Manager arriba y su gente; la misión vive en squads/<squad>/SQUAD.md. */
@@ -76,31 +80,32 @@ export async function archivarSquad(cwd: string, squad: string) {
 }
 
 
-export async function crearEquipo(cwd: string, beats: Beats, o: { equipo: string; mision: string; frecuencia: Frecuencia; modelo?: string }) {
+export async function crearEquipo(cwd: string, beats: Beats, o: { equipo: string; mision: string; frecuencia: Frecuencia; modelo?: string; maxAgentes?: number; maxPorDia?: number }) {
   if (!NOMBRE.test(o.equipo) || o.equipo === SUELTOS) throw new Error(t("m.squad.nombre", { n: o.equipo }));
-  corto("mision", o.mision, 380);
+  validarMision(o.mision);
+  validarTope(o.maxAgentes);
   if ((await listarEquipos(cwd)).some((e) => e.nombre === o.equipo)) throw new Error(t("m.squad.existe", { e: o.equipo }));
   const nombre = `manager-${o.equipo}`;
-  await beats.crear({ nombre, motor: "claude", modelo: o.modelo, frecuencia: o.frecuencia, maxPorDia: 6, equipo: o.equipo, manager: true, tarea: t("manager.tarea", { n: TOPE_EQUIPO }),
-    rol: t("manager.rol", { e: o.equipo, m: o.mision.trim().replace(/\s*\n\s*/g, " ") }) });
-  await writeFile(rutaPlan(cwd, o.equipo), textoSquad(o.equipo, o.mision), "utf8");
+  await beats.crear({ nombre, motor: "claude", modelo: o.modelo, frecuencia: o.frecuencia, maxPorDia: o.maxPorDia ?? 6, equipo: o.equipo, manager: true,
+    tarea: t("manager.tarea", { n: o.maxAgentes ?? TOPE_EQUIPO }), rol: t("manager.rol", { e: o.equipo }) });
+  await writeFile(rutaPlan(cwd, o.equipo), textoSquad(o.equipo, o.mision, undefined, o.maxAgentes), "utf8");
   return nombre;
 }
 
-/** Herramientas del Manager: contratar (con aprobación, tope 6), asignar (solo a su squad), informar y plan. */
+/** Herramientas del Manager: contratar (con aprobación, tope del squad), asignar (solo a su squad), informar y plan. */
 export function herramientasManager(o: { cwd: string; beats: Beats; manager: Agente; pedirPermiso: PedirPermiso; signal: AbortSignal;
   asignar: Asignar; informar: (r: Reporte) => void; resolver?: Resolver; alCrear?: ModeloAlCrear }) {
   const { cwd, beats, manager: m } = o, equipo = m.equipo!;
   return [
-    tool("contratar", `${t("d.contratar", { max: TOPE_EQUIPO })} ${t("d.corto")} ${t("d.contratar.freq")}`,
+    tool("contratar", `${t("d.contratar", { max: leerTope(cwd, equipo) })} ${t("d.corto")} ${t("d.contratar.freq")}`,
       { nombre: z.string(), motor: z.enum(["claude", "codex"]), modelo: z.string().optional(), rol: z.string(), heartbeat: z.string().describe(t("d.heartbeat")), alma: z.string().optional(),
         frecuencia: z.string(), maxPorDia: z.number().int().min(1), porque: z.string().optional() },
       async ({ heartbeat: tarea, ...x }) => intentar(() => enCola(cwd, equipo, async () => {
         let a = { ...x, tarea };
         corto("rol", a.rol); corto("heartbeat", a.tarea); if (a.alma) corto("alma", a.alma, 300);
         const frecuencia = parsearFrecuencia(a.nombre, a.frecuencia.trim());
-        const lleno = async () => { const n = (await agentesDe(cwd)).filter((x) => x.equipo === equipo).length;
-          return n >= TOPE_EQUIPO ? t("m.squad.lleno", { e: equipo, n, max: TOPE_EQUIPO }) : undefined; };
+        const lleno = async () => { const n = (await agentesDe(cwd)).filter((x) => x.equipo === equipo).length, max = leerTope(cwd, equipo);
+          return n >= max ? t("m.squad.lleno", { e: equipo, n, max }) : undefined; };
         const antes = await lleno();
         if (antes) return antes;
         const e = o.alCrear ? await o.alCrear(a.motor, a.nombre, a.tarea, a.modelo, m.nombre, o.signal) : { modelo: a.modelo };
@@ -136,10 +141,11 @@ export function herramientasManager(o: { cwd: string; beats: Beats; manager: Age
 /** Para Lucas (el orquestador): armar un squad nuevo (con aprobación). */
 export function herramientasEquipos(o: { cwd: string; beats: Beats; pedirPermiso: PedirPermiso; de: string; signal: AbortSignal; alCrear?: ModeloAlCrear }) {
   return [tool("crear_squad", t("d.crear_squad"),
-  { squad: z.string(), mision: z.string(), frecuencia: z.string().optional(), modelo: z.string().optional() },
+  { squad: z.string(), mision: z.string(), frecuencia: z.string().optional(), modelo: z.string().optional(), maxAgentes: z.number().optional() },
   async ({ squad: equipo, ...x }) => intentar(async () => {
     let a = { ...x, equipo };
-    corto("mision", a.mision, 380);
+    validarMision(a.mision);
+    validarTope(a.maxAgentes);
     const frecuencia = parsearFrecuencia(a.equipo, (a.frecuencia ?? "diario 09:00").trim());
     const e = o.alCrear ? await o.alCrear("claude", `manager-${a.equipo}`, a.mision, a.modelo, o.de, o.signal) : { modelo: a.modelo };
     if (typeof e === "string") return e;

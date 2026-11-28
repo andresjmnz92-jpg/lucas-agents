@@ -49,16 +49,16 @@ export async function ejecutableClaude(): Promise<string> {
 }
 
 /** Comprueba el login propio del CLI (sin keys en el env). */
-export async function comprobarSuscripcion(motor: MotorId): Promise<{ ok: boolean; texto: string }> {
+export async function comprobarSuscripcion(motor: MotorId): Promise<{ ok: boolean; texto: string; cuenta?: string }> {
   const env = envMotor(motor, "suscripcion", undefined, process.env);
   if (motor === "codex") {
     const r = await correr("codex", ["login", "status"], env);
     return { ok: r.ok, texto: textoLoginCodex(r) };
   }
   const r = await correr(await ejecutableClaude(), ["auth", "status"], env);
-  let ok = false;
-  try { ok = r.ok && JSON.parse(r.salida).loggedIn === true; } catch { /* salida no JSON: sin sesión */ }
-  return { ok, texto: t(ok ? "cuenta.sesion.claude" : "cuenta.nosesion.claude") };
+  let ok = false, cuenta: string | undefined;
+  try { const j = JSON.parse(r.salida); ok = r.ok && j.loggedIn === true; if (ok && typeof j.email === "string") cuenta = j.email; } catch { /* salida no JSON: sin sesión */ }
+  return { ok, texto: t(ok ? "cuenta.sesion.claude" : "cuenta.nosesion.claude"), cuenta };
 }
 
 /** Texto de `codex login status`: si Codex no está instalado o no responde, lo dice claro. */

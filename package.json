@@ -2,7 +2,7 @@
   "name": "lucas-agents",
   "displayName": "Lucas Agents",
   "description": "Chat con Claude Code y Codex en un mismo hilo. Squads, beats, herramientas y hooks. / Claude Code and Codex in one chat thread.",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "publisher": "AndresJimenez",
   "license": "MIT",
   "repository": {

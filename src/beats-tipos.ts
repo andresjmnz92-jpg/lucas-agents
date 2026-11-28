@@ -64,4 +64,6 @@ export interface Beats {
   /** Relee las carpetas (tras despedir/archivar). */
   recargar(): Promise<void>;
   detener(): void;
+  /** Termina cuando acaba la revisión de al abrir (las pruebas la esperan antes de mover el reloj). */
+  inicial: Promise<void>;
 }

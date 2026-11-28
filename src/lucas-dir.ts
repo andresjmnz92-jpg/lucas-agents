@@ -1,6 +1,7 @@
 // src/lucas-dir.ts — dónde vive todo en disco (.lucas/), la carga de agentes por carpeta y la migración desde .multiagente/.
 // .lucas/lucas/<agente>/AGENTS.md · .lucas/squads/<squad>/{SQUAD.md,inbox.jsonl,<agente>/{AGENTS.md,HEARTBEAT.md,SOUL.md,memory/}}
 // .lucas/squads/_sueltos/<agente>/ (con beat, sin squad) · .lucas/hilos/ · .lucas/beats.json · .lucas/archivados/
+import { readFileSync } from "node:fs";
 import { access, appendFile, cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parsearAgente, type Agente } from "./agentes";
@@ -170,9 +171,19 @@ export async function acortarPrompts(cwd: string, plantillas: string, resumir: (
   return (await Promise.all([...lucas, ...squads])).filter(Boolean).length;
 }
 
-export const textoSquad = (squad: string, mision: string, plan?: string) =>
-  `# ${squad}\n\n${mision.trim()}\n\n## Plan\n${plan?.trim() || t("plan.vacio")}\n`;
+/** Tope de agentes del squad (Manager incluido): 6 si no se dio; rango válido 1-20. Se guarda en la cabecera de SQUAD.md. */
+export const TOPE_EQUIPO = 6, TOPE_MAX = 20;
+export const topeValido = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= TOPE_MAX;
+export const textoSquad = (squad: string, mision: string, plan?: string, tope?: number) =>
+  `${tope === undefined ? "" : `---\nmax-agentes: ${tope}\n---\n`}# ${squad}\n\n${mision.trim()}\n\n## Plan\n${plan?.trim() || t("plan.vacio")}\n`;
+export function topeGuardado(cwd: string, squad: string) {
+  try {
+    const n = Number(/^---\r?\nmax-agentes: (\S+)\r?\n---/.exec(readFileSync(rutaSquad(cwd, squad), "utf8"))?.[1]);
+    return topeValido(n) ? n : undefined;
+  } catch { return undefined; }
+}
+export const leerTope = (cwd: string, squad: string) => topeGuardado(cwd, squad) ?? TOPE_EQUIPO;
 export async function leerMision(cwd: string, squad: string) {
   const t = (await leer(rutaSquad(cwd, squad)))?.replace(/\r\n/g, "\n") ?? "";
-  return t.replace(/^# .*\n/, "").split(/^## Plan/m)[0].trim();
+  return t.replace(/^---\nmax-agentes: .*\n---\n/, "").replace(/^# .*\n/, "").split(/^## Plan/m)[0].trim();
 }

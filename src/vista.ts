@@ -1,7 +1,7 @@
 // src/vista.ts — el panel de chat (webview) y su puente con Sesion
 import * as vscode from "vscode";
 import { randomBytes } from "node:crypto";
-import { mkdir, writeFile, readFile, copyFile } from "node:fs/promises";
+import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { join, relative, basename, isAbsolute, resolve } from "node:path";
 import { Sesion, imagenesPermitidas, resolverModelo, modeloAlCrear, type Prefs } from "./sesion";
 import { rechazar, verDiff } from "./cambios";
@@ -24,10 +24,13 @@ type DelWebview =
   | { t: "enviar"; texto: string; imagenes: { tipo: string; datos: string }[] }
   | { t: "permiso"; id: string; ok: boolean; valor?: string } | { t: "abrirHilo"; archivo: string }
   | { t: "diff"; archivo: string } | { t: "rechazar"; archivo: string } | { t: "agente"; nombre: string }
-  | { t: "configurar" } | { t: "idioma"; idioma: string } | { t: "remoto" } | { t: "actualizarPlantilla" } | { t: "prefs"; prefs: Prefs } | { t: "renombrar"; texto: string } | { t: "soltar"; uris: string[] } | { t: "cuenta"; motor: MotorId; accion: "apikey" | "suscripcion" | "borrar" }
+  | { t: "configurar" } | { t: "idioma"; idioma: string } | { t: "remoto" } | { t: "prefs"; prefs: Prefs } | { t: "renombrar"; texto: string } | { t: "soltar"; uris: string[] }
+  | { t: "cuenta"; motor: MotorId; accion: Accion } | { t: "bienvenidaLista" }
   | { t: "listarBeats" } | { t: "correrYa"; nombre: string } | { t: "pausar"; nombre: string; pausado: boolean } | { t: "abrirHiloBeat"; hilo: string }
   | { t: "editarAgente"; nombre: string } | { t: "crear"; o: Parameters<Beats["crear"]>[0] };
-type Cuenta = { modo: Modo; ok: boolean; texto: string };
+type Cuenta = { modo: Modo; ok: boolean; texto: string; instalado: boolean; cuenta?: string };
+// login: terminal con el login oficial del CLI; comprobar: volver a mirar; olvidar: Lucas olvida el modo y la key (el CLI no se toca).
+type Accion = "apikey" | "login" | "comprobar" | "olvidar";
 
 export class Vista implements vscode.WebviewViewProvider {
   private vistas = new Set<vscode.Webview>();
@@ -44,17 +47,17 @@ export class Vista implements vscode.WebviewViewProvider {
   /** extension.ts lo llama al cambiar `lucas.idioma`: las vistas abiertas se traducen sin recargar. */
   avisarIdioma() { this.enviar({ t: "idioma", idioma: idioma() }); }
 
-  // Modo por motor en globalState; las keys solo en SecretStorage. Sin elegir, API key.
-  private modo = (m: MotorId) => this.ctx.globalState.get<Modo>(`lucas.modo.${m}`) ?? "apikey";
+  // Modo por motor en globalState; las keys solo en SecretStorage. Sin elegir: API key si hay una guardada, si no el login del CLI (se detecta solo).
   private estadoCuentas(refrescar = false) {
     if (refrescar || !this.cuentas) this.cuentas = (async () => {
       const r = {} as Record<MotorId, Cuenta>;
-      for (const m of ["claude", "codex"] as const) {
-        const modo = this.modo(m);
-        r[m] = { modo, ...(!(await enPath(m)) ? { ok: false, texto: INSTALAR(m) }
-          : modo === "suscripcion" ? await comprobarSuscripcion(m).catch((e) => ({ ok: false, texto: (e as Error).message }))
-          : (await this.ctx.secrets.get(`lucas.key.${m}`)) ? { ok: true, texto: t("h.key.ok") } : { ok: false, texto: t("h.key.falta") }) };
-      }
+      await Promise.all((["claude", "codex"] as const).map(async (m) => {
+        const elegido = this.ctx.globalState.get<Modo>(`lucas.modo.${m}`), key = await this.ctx.secrets.get(`lucas.key.${m}`);
+        const modo: Modo = elegido ?? (key ? "apikey" : "suscripcion");
+        r[m] = !(await enPath(m)) ? { modo, ok: false, instalado: false, texto: INSTALAR(m) }
+          : modo === "apikey" ? { modo, instalado: true, ...key ? { ok: true, texto: t("h.key.ok") } : { ok: false, texto: t("h.key.falta") } }
+          : { modo, instalado: true, ...await comprobarSuscripcion(m).catch((e) => ({ ok: false, texto: (e as Error).message })) };
+      }));
       return r;
     })();
     return this.cuentas;
@@ -64,19 +67,30 @@ export class Vista implements vscode.WebviewViewProvider {
     if (!c.ok) throw new Error(t("h.nolisto", { m, x: c.texto }));
     return envMotor(m, c.modo, await this.ctx.secrets.get(`lucas.key.${m}`), process.env);
   };
-  async configurar(refrescar = false) {
+  /** vista: "cuentas" abre la pantalla de Cuentas, "bienvenida" los pasos de bienvenida; sin vista solo actualiza la que esté abierta. */
+  async configurar(refrescar = false, vista?: "cuentas" | "bienvenida") {
     if (!this.vistas.size) { this.mostrarCuentas = true; return; }
-    this.enviar({ t: "cuentas", cuentas: await this.estadoCuentas(refrescar) });
+    this.enviar({ t: "cuentas", cuentas: await this.estadoCuentas(refrescar), vista });
   }
-  private async cuenta(motor: MotorId, accion: "apikey" | "suscripcion" | "borrar") {
-    if (accion === "borrar") await this.ctx.secrets.delete(`lucas.key.${motor}`);
-    else {
-      if (accion === "apikey") {
-        const key = await vscode.window.showInputBox({ prompt: t("h.key.prompt", { m: motor }), password: true, ignoreFocusOut: true });
-        if (!key?.trim()) return;
-        await this.ctx.secrets.store(`lucas.key.${motor}`, key.trim());
+  private async cuenta(motor: MotorId, accion: Accion) {
+    if (accion === "olvidar") {
+      await this.ctx.secrets.delete(`lucas.key.${motor}`);
+      await this.ctx.globalState.update(`lucas.modo.${motor}`, undefined);
+    } else if (accion === "apikey") {
+      const key = await vscode.window.showInputBox({ prompt: t("h.key.prompt", { m: motor }), password: true, ignoreFocusOut: true });
+      if (!key?.trim()) return this.configurar(false);
+      await this.ctx.secrets.store(`lucas.key.${motor}`, key.trim());
+      await this.ctx.globalState.update(`lucas.modo.${motor}`, "apikey");
+    } else if (accion === "login") {
+      // Login oficial del CLI en una terminal integrada; luego se sondea cada 3 s, máximo 2 min.
+      await this.ctx.globalState.update(`lucas.modo.${motor}`, "suscripcion");
+      const term = vscode.window.createTerminal({ name: `Lucas · ${motor === "claude" ? "Claude" : "Codex"}` });
+      term.show();
+      term.sendText(motor === "claude" ? "claude auth login" : "codex login");
+      for (const fin = Date.now() + 120_000; Date.now() < fin;) {
+        await new Promise((r) => setTimeout(r, 3000));
+        if ((await this.estadoCuentas(true))[motor].ok) break;
       }
-      await this.ctx.globalState.update(`lucas.modo.${motor}`, accion);
     }
     return this.configurar(true);
   }
@@ -223,12 +237,8 @@ export class Vista implements vscode.WebviewViewProvider {
   /** Nunca lanza: si algo falla, igual sale el estado mínimo (si no, el botón se queda en Parar). */
   private async estado(s: Sesion) {
     try {
-      // Orquestador copiado de la plantilla vieja (solo-lectura): se avisa una sola vez por carpeta, nunca se toca solo.
-      const clave = `lucas.avisoPlantilla.${s.dirAgentes}`;
-      const plantillaVieja = s.orquestador.nombre === "claude" && s.orquestador.permisos === "solo-lectura" && !this.ctx.globalState.get(clave);
-      if (plantillaVieja) void this.ctx.globalState.update(clave, true);
       const codex = s.agentes.some((a) => a.motor === "codex") ? await modelosCodex().catch(() => []) : [];
-      this.enviar({ plantillaVieja, t: "estado", hilo: basename(s.archivoHilo), trabajando: s.trabajando,
+      this.enviar({ t: "estado", hilo: basename(s.archivoHilo), trabajando: s.trabajando,
         agentes: s.agentes.map((a) => a.nombre), orquestador: s.orquestador.nombre, prefs: this.prefs(), ...this.catalogo(),
         codex: codex.length ? codex : undefined });
     } catch (err) {
@@ -240,7 +250,7 @@ export class Vista implements vscode.WebviewViewProvider {
   private async recibir(m: DelWebview, responder: (x: unknown) => void, web = false) {
     if (m.t === "permiso") { this.permisos.get(m.id)?.ok(m.ok, m.valor); this.permisos.delete(m.id); return; }
     if (m.t === "remoto") return this.alternarRemoto();
-    if (m.t === "configurar") return this.configurar(true);
+    if (m.t === "configurar") return this.configurar(true, "cuentas");
     if (m.t === "idioma") return void vscode.workspace.getConfiguration("lucas").update("idioma", m.idioma, vscode.ConfigurationTarget.Global);
     if (m.t === "cuenta") return this.cuenta(m.motor, m.accion);
     if (m.t === "prefs") return void this.ctx.globalState.update("lucas.prefs", m.prefs);
@@ -258,9 +268,13 @@ export class Vista implements vscode.WebviewViewProvider {
     }
     if (m.t === "listo") responder({ t: "idioma", idioma: idioma() });
     if (m.t === "listo" && !this.catalogado) { this.catalogado = true; void this.refrescarCatalogo(); }
-    if (m.t === "listo" && (this.mostrarCuentas || !this.ctx.globalState.get(`lucas.modo.claude`))) {
-      this.mostrarCuentas = false; void this.configurar();
-    }
+    if (m.t === "bienvenidaLista") return void this.ctx.globalState.update("lucas.bienvenida", true);
+    if (m.t === "listo") void this.estadoCuentas(true).then((c) => {
+      // Bienvenida: solo hasta terminarla o hasta que haya un motor listo. Si ya hay sesión del CLI, no se muestra nada.
+      const vista = this.mostrarCuentas ? "cuentas" : !this.ctx.globalState.get("lucas.bienvenida") && !c.claude.ok && !c.codex.ok ? "bienvenida" : undefined;
+      this.mostrarCuentas = false;
+      this.enviar({ t: "cuentas", cuentas: c, vista });
+    });
     if (m.t === "nuevo" && (await this.sesion()?.catch(() => undefined))?.trabajando)  // rehacer la Sesion dejaría el turno viejo vivo en el chat nuevo
       throw new Error(t("h.turno"));
     const p = this.sesion(m.t === "nuevo");
@@ -285,13 +299,6 @@ export class Vista implements vscode.WebviewViewProvider {
       case "abrirHilo": { const eventos = await s.abrirHilo(m.archivo); this.enviar({ t: "reset", eventos }); return this.estado(s); }
       case "agente": return this.nuevoAgente(m.nombre);
       case "abrirHiloBeat": { const eventos = await s.abrirHilo(basename(m.hilo)); this.enviar({ t: "reset", eventos }); this.enviar({ t: "verChat" }); return this.estado(s); }
-      case "actualizarPlantilla": {
-        const ok = await vscode.window.showWarningMessage(t("h.plantilla"), { modal: true }, t("h.actualizar"));
-        if (ok !== t("h.actualizar")) return;
-        await copyFile(join(this.ctx.extensionPath, "plantillas", ...idioma() === "es" ? [] : [idioma()], "claude.md"), join(s.dirAgentes, "claude", "AGENTS.md"));
-        vscode.window.showInformationMessage(t("h.plantilla.ok"));
-        return;
-      }
       case "rechazar": {
         const rel = relative(cwd, resolve(cwd, m.archivo));
         if (rel.startsWith("..") || isAbsolute(rel)) throw new Error(t("h.fuera", { x: m.archivo }));
@@ -322,7 +329,7 @@ export class Vista implements vscode.WebviewViewProvider {
         if (!c.ok) {
           this.emitir({ t: "error", de: "sistema", texto: t("h.claude.nolisto", { x: c.texto }), ts: Date.now() });
           responder({ t: "insertar", texto: m.texto });  // el texto vuelve a la caja: no se pierde
-          void this.configurar(true);
+          void this.configurar(true, "cuentas");
           return this.estado(s);
         }
         const dir = join(raiz(cwd), "imagenes");

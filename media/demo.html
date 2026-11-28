@@ -5,7 +5,9 @@
 <title>Lucas — demo de la UI</title>
 <!-- Abre este archivo en el navegador después de `npm run build`. Las variables imitan el tema oscuro de VS Code.
      demo.html?vacio muestra el estado vacío; demo.html?menu abre el menú +; demo.html?w=300 fija el ancho del panel.
-     demo.html?agentes abre el panel de agentes con beats; ?nuevo abre su formulario; ?movil usa la vista del celular. -->
+     demo.html?agentes abre el panel de agentes con beats; ?nuevo abre su formulario; ?movil usa la vista del celular.
+     ?bienvenida&paso=2 abre la bienvenida en ese paso (&ok=claude marca motores conectados, &noinst=codex sin instalar);
+     ?cuentas abre la pantalla de Cuentas; ?squad el formulario de squad nuevo; ?chips abre el menú de Claude; ?claro usa el tema claro. -->
 <style>
   :root {
     --vscode-font-family: "Segoe UI", system-ui, sans-serif; --vscode-font-size: 13px;
@@ -21,6 +23,14 @@
     --vscode-charts-blue: #3794ff; --vscode-charts-purple: #b180d7; --vscode-charts-yellow: #cca700;
     --vscode-charts-green: #89d185; --vscode-charts-orange: #d18616; --vscode-charts-red: #f14c4c;
   }
+  html.claro {
+    --vscode-foreground: #3b3b3b; --vscode-descriptionForeground: #717171; --vscode-errorForeground: #e51400;
+    --vscode-sideBar-background: #f8f8f8; --vscode-editor-background: #ffffff; --vscode-panel-border: #e5e5e5;
+    --vscode-input-background: #ffffff; --vscode-input-foreground: #3b3b3b; --vscode-input-border: #cecece;
+    --vscode-button-secondaryBackground: #e5e5e5; --vscode-button-secondaryForeground: #3b3b3b; --vscode-button-secondaryHoverBackground: #cccccc;
+    --vscode-textCodeBlock-background: #f0f0f0; --vscode-textLink-foreground: #005fb8; --vscode-list-hoverBackground: #f2f2f2;
+    --vscode-editorSuggestWidget-background: #f8f8f8; --vscode-editorSuggestWidget-border: #c8c8c8; --vscode-charts-green: #388a34;
+  }
   body { width: 100%; margin: 0 auto !important; border: 1px solid #333; }
 </style>
 <link rel="stylesheet" href="estilos.css">
@@ -28,6 +38,12 @@
 <body>
 <script>
   if (location.search.includes("movil")) document.documentElement.classList.add("web");
+  if (location.search.includes("claro")) document.documentElement.classList.add("claro");
+  const q = new URLSearchParams(location.search), okDe = (q.get("ok") ?? "").split(","), noinst = (q.get("noinst") ?? "").split(",");
+  const cuenta = (m) => noinst.includes(m) ? { modo: "suscripcion", ok: false, instalado: false, texto: "—" }
+    : okDe.includes(m) ? { modo: m === "codex" ? "apikey" : "suscripcion", ok: true, instalado: true, texto: m === "codex" ? "API key guardada" : "Sesión iniciada", cuenta: m === "claude" ? "ana@ejemplo.com" : undefined }
+    : { modo: "suscripcion", ok: false, instalado: true, texto: "Sin sesión" };
+  const cuentasDemo = () => ({ claude: cuenta("claude"), codex: cuenta("codex") });
   const ahora = Date.now(), min = 60000;
   const beats = [
     { nombre: "seo", motor: "claude", modelo: "claude-sonnet-5-5", hoy: 3, proximo: ahora + 130 * min,
@@ -50,12 +66,15 @@
   window.acquireVsCodeApi = () => ({ postMessage(m) {
     console.log("al host:", m);
     if (m.t === "listo") { const lang = new URLSearchParams(location.search).get("lang"); if (lang) enviar({ t: "idioma", idioma: lang });  // demo.html?lang=en
-      if (location.search.includes("cuentas")) enviar({ t: "cuentas", cuentas: { claude: { modo: "suscripcion", ok: true, texto: "Claude Code" }, codex: { modo: "apikey", ok: false, texto: "—" } } });  // ?cuentas: selector de idioma
+      if (q.has("cuentas")) enviar({ t: "cuentas", cuentas: cuentasDemo(), vista: "cuentas" });
+      if (q.has("bienvenida")) { enviar({ t: "cuentas", cuentas: cuentasDemo(), vista: "bienvenida" });
+        setTimeout(() => { for (let i = 1; i < +(q.get("paso") ?? 1); i++) document.querySelector("[data-n=siguiente]").click(); }, 50); }
       enviar({ t: "estado", ...base, trabajando: false }); if (!location.search.includes("vacio")) setTimeout(guion, 300); }
     if (m.t === "historial") enviar({ t: "hilos", lista: [{ archivo: "2026-11-25T20-00-00-000Z.jsonl", titulo: "Validar email del formulario", ts: Date.now() - 7200000 }, { archivo: "2026-11-24T18-12-00-000Z.jsonl", ts: Date.now() - 90000000 }] });
     if (m.t === "listarBeats") enviar({ t: "beats", lista: beats });
     if (m.t === "crear") setTimeout(() => enviar({ t: "crearError", texto: "Demo: aquí el motor crearía el agente." }), 200);
     if (m.t === "parar") enviar({ t: "estado", ...base, trabajando: false });
+    if (m.t === "cuenta" && m.accion === "login") setTimeout(() => { okDe.push(m.motor); enviar({ t: "cuentas", cuentas: cuentasDemo() }); }, 1500);
   } });
 
   async function guion() {
@@ -86,7 +105,15 @@
     enviar({ t: "imagen", tipo: "image/svg+xml", datos: btoa('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#19b6a4"/></svg>') });
     if (location.search.includes("menu")) document.getElementById("bMas").click();
     enviar({ t: "beat", r: beats[2].ultimo });
-    if (/agentes|nuevo/.test(location.search)) enviar({ t: "verAgentes" });
+    if (/agentes|nuevo|squad/.test(location.search)) enviar({ t: "verAgentes" });
+    if (q.has("squad")) setTimeout(() => {
+      document.querySelector("[data-a=nuevoSquad]").click();
+      const f = document.querySelector(".nuevo-agente");
+      f.equipo.value = "contenido-blog"; f.mision.value = ["Dos posts por semana para el blog de techos, para dueños de casa en Bogotá.",
+        "Cada lunes una lista de temas; el jueves los borradores listos para revisar.", "No publicar nada sin mi visto bueno."].join(String.fromCharCode(10));
+      f.querySelector(".presupuesto").open = true;
+      f.dispatchEvent(new Event("input", { bubbles: true }));
+    }, 100);
     if (location.search.includes("nuevo")) setTimeout(() => {
       document.querySelector("[data-a=nuevoSuelto]").click();
       const f = document.querySelector(".nuevo-agente");
@@ -94,6 +121,7 @@
       f.dispatchEvent(new Event("input", { bubbles: true }));
     }, 100);
     document.querySelector(".herrs .resumen").click();
+    if (q.has("chips")) document.getElementById("bClaude").click();
   }
 </script>
 <script src="../dist/webview.js"></script>

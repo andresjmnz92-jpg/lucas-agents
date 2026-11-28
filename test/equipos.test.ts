@@ -107,8 +107,24 @@ it("rol, heartbeat y misión largos se rechazan con un error que pide acortar", 
   expect(pedir).not.toHaveBeenCalled();
   const beats = { crear: vi.fn() } as unknown as Beats, cwd = await mkdtemp(join(tmpdir(), "equipos-"));
   const [crear] = herramientasEquipos({ cwd, beats, pedirPermiso: pedir, de: "claude", signal: new AbortController().signal });
-  expect(((await crear.handler({ squad: "s", mision: "m".repeat(400) } as never, {})).content[0] as { text: string }).text).toMatch(/mision demasiado largo/);
+  expect(((await crear.handler({ squad: "s", mision: "m".repeat(2001) } as never, {})).content[0] as { text: string }).text).toMatch(/misión es demasiado larga \(2001 caracteres\)\. Máximo 2000/);
   expect(beats.crear).not.toHaveBeenCalled();
+});
+
+it("la misión es el brief: larga y de varias líneas va completa a SQUAD.md, el rol del Manager sigue corto y cada beat la lee", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "equipos-"));
+  const vistos: string[] = [];
+  const beats = crearBeats({ cwd, programar: () => () => {}, correr: async (_a, t) => { vistos.push(t); return "ok"; } });
+  const mision = Array.from({ length: 12 }, (_, i) => `Línea ${i}: ${"x".repeat(100)}`).join("\n");
+  await crearEquipo(cwd, beats, { equipo: "blog", mision, frecuencia: { tipo: "manual" }, maxAgentes: 3, maxPorDia: 2 });
+  expect(await readFile(join(cwd, ".lucas", "squads", "blog", "SQUAD.md"), "utf8")).toContain(mision);
+  const m = await leerAgente(join(cwd, ".lucas", "squads", "blog", "manager-blog"), "manager-blog", "blog");
+  expect(m.instrucciones).not.toContain("Línea 0");
+  expect(m.beat).toMatchObject({ maxPorDia: 2 });
+  expect(m.beat!.tarea).toMatch(/máximo 3/);
+  await beats.correrYa("manager-blog", "Arma tu equipo según la misión.");
+  expect(vistos[0]).toContain("Línea 11");
+  expect(vistos[0]).toContain("Arma tu equipo según la misión.");
 });
 
 it("@agente-con-beat creado después de abrir la sesión le llega directo", async () => {
@@ -189,4 +205,59 @@ it("desde el pop-up, el permiso y la tarjeta de modelo salen en el pop-up", asyn
   p.herramientas(parsearAgente("claude", "---\nmotor: claude\norquestador: true\n---\nx\n"), new AbortController().signal, undefined, emitirPopup);
   expect(permisoCon).toHaveBeenCalledWith(emitirPopup);
   expect(alCrear).toHaveBeenCalledWith(emitirPopup);
+});
+
+async function conTope(maxAgentes?: number, permiso: () => Promise<boolean> = async () => true) {
+  const cwd = await mkdtemp(join(tmpdir(), "tope-"));
+  const beats = crearBeats({ cwd, programar: () => () => {}, correr: async () => "ok" });
+  await crearEquipo(cwd, beats, { equipo: "s", mision: "Algo", frecuencia: { tipo: "manual" }, maxAgentes });
+  const manager = await leerAgente(join(cwd, ".lucas", "squads", "s", "manager-s"), "manager-s", "s");
+  const h = Object.fromEntries(herramientasManager({ cwd, beats, manager, pedirPermiso: permiso, signal: new AbortController().signal, informar: () => {},
+    asignar: (n, t) => beats.asignar(n, t, manager.nombre) }).map((t) => [t.name, t]));
+  const usar = async (n: string, args: object) => ((await h[n].handler(args as never, {})).content[0] as { text: string }).text;
+  return { cwd, beats, h, usar, manager };
+}
+
+it("tope personalizado 3 (Manager incluido): la 3ª contratación no cabe, ni en paralelo", async () => {
+  const { cwd, h, usar } = await conTope(3, async () => { await new Promise((r) => setTimeout(r, 20)); return true; });
+  expect(await usar("contratar", trabajador("a"))).toMatch(/contratado/);
+  const r = await Promise.all([usar("contratar", trabajador("b")), usar("contratar", trabajador("c")), usar("contratar", trabajador("d"))]);
+  expect(r.filter((x) => /contratado/.test(x))).toHaveLength(1);
+  expect(r.filter((x) => /tope 3/.test(x))).toHaveLength(2);
+  expect((await listarEquipos(cwd)).find((e) => e.nombre === "s")!.miembros).toHaveLength(2);
+  expect(h.contratar.description).toMatch(/3 por squad, incluyendo al Manager/);
+  expect(await readFile(join(cwd, ".lucas", "squads", "s", "SQUAD.md"), "utf8")).toMatch(/^---\r?\nmax-agentes: 3\r?\n---/);
+});
+
+it("el tope guardado sobrevive al plan y no se cuela en la misión", async () => {
+  const { cwd, usar } = await conTope(3);
+  await usar("plan", { texto: "1. algo" });
+  expect(await readFile(join(cwd, ".lucas", "squads", "s", "SQUAD.md"), "utf8")).toBe("---\nmax-agentes: 3\n---\n# s\n\nAlgo\n\n## Plan\n1. algo\n");
+  expect((await listarEquipos(cwd)).find((e) => e.nombre === "s")!.mision).toBe("Algo");
+  await usar("contratar", trabajador("a"));
+  expect(await usar("contratar", trabajador("b"))).toMatch(/contratado/);
+  expect(await usar("contratar", trabajador("c"))).toMatch(/tope 3/);
+});
+
+it("sin tope guardado vale 6; un valor ilegible al leer también", async () => {
+  const { cwd, h, usar } = await conTope();
+  expect(h.contratar.description).toMatch(/6 por squad/);
+  for (let i = 1; i <= 5; i++) expect(await usar("contratar", trabajador(`t${i}`))).toMatch(/contratado/);
+  expect(await usar("contratar", trabajador("t6"))).toMatch(/tope 6/);
+  const roto = await conTope(3);
+  await writeFile(join(roto.cwd, ".lucas", "squads", "s", "SQUAD.md"), "---\nmax-agentes: 99\n---\n# s\n\nAlgo\n\n## Plan\nx\n");
+  expect(await roto.usar("contratar", trabajador("a"))).toMatch(/contratado/);
+  expect(await roto.usar("contratar", trabajador("b"))).toMatch(/contratado/);
+  expect(cwd).not.toBe(roto.cwd);
+});
+
+it("tope fuera de rango se rechaza en crearEquipo y en crear_squad; 1 y 20 valen", async () => {
+  const beats = { crear: vi.fn() } as unknown as Beats, cwd = await mkdtemp(join(tmpdir(), "equipos-"));
+  for (const n of [0, 21, 2.5, -1]) await expect(crearEquipo(cwd, beats, { equipo: "s", mision: "m", frecuencia: { tipo: "manual" }, maxAgentes: n })).rejects.toThrow(/Máximo de agentes no válido/);
+  const [crear] = herramientasEquipos({ cwd, beats, pedirPermiso: async () => true, de: "claude", signal: new AbortController().signal });
+  expect(((await crear.handler({ squad: "s", mision: "m", maxAgentes: 21 } as never, {})).content[0] as { text: string }).text).toMatch(/Máximo de agentes no válido: 21/);
+  expect(beats.crear).not.toHaveBeenCalled();
+  const reales = crearBeats({ cwd, programar: () => () => {}, correr: async () => "ok" });
+  for (const n of [1, 20]) await crearEquipo(cwd, reales, { equipo: `s${n}`, mision: "m", frecuencia: { tipo: "manual" }, maxAgentes: n });
+  expect((await listarEquipos(cwd)).map((e) => e.nombre)).toEqual(["s1", "s20"]);
 });

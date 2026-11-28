@@ -40,12 +40,14 @@ it("guarda el hilo, lo lista y lo reabre", async () => {
   expect(ruta(eventos)).toEqual(["usuario>claude:uno", "claude>usuario:orq: uno"]);
 });
 
+const hasta = async (c: () => boolean | Promise<boolean>) => { while (!(await c())) await new Promise((r) => setTimeout(r, 10)); };
+
 it("parar aborta el turno en curso y pasa las imágenes", async () => {
   let vistas: string[] = [];
   const { s, eventos } = await crear({ orquestar: (_t, signal, imagenes) => { vistas = imagenes;
     return new Promise((_ok, mal) => signal.addEventListener("abort", () => mal(new Error("parado")))); } });
   const t = s.turno("largo", ["a.png"]);
-  await new Promise((r) => setTimeout(r, 10));
+  await hasta(() => vistas.length > 0);
   expect(s.trabajando).toBe(true);
   s.parar();
   await t;
@@ -68,16 +70,30 @@ it("trabajando desde el primer instante y rechaza un segundo turno", async () =>
 it("titula el hilo tras el primer mensaje, deja renombrar y lo muestra en el resumen", async () => {
   const { s, eventos } = await crear({ titular: async () => "Saludo inicial" });
   await s.turno("hola a todos", []);
-  await new Promise((r) => setTimeout(r, 20));
+  await hasta(() => eventos.some((e) => e.t === "titulo"));
   expect(eventos.filter((e) => e.t === "titulo").map((e: any) => e.texto)).toEqual(["Saludo inicial"]);
   s.renombrar("Otro nombre");
-  await new Promise((r) => setTimeout(r, 20));
-  expect((await s.resumenHilos())[0].titulo).toBe("Otro nombre");
+  let titulo: string | undefined;
+  await hasta(async () => (titulo = (await s.resumenHilos())[0]?.titulo) === "Otro nombre");
+  expect(titulo).toBe("Otro nombre");
 });
 
 it("si el titulador falla usa las primeras 6 palabras", async () => {
   const { s, eventos } = await crear({ titular: async () => { throw new Error("sin cuenta"); } });
   await s.turno("uno dos tres cuatro cinco seis siete", []);
-  await new Promise((r) => setTimeout(r, 20));
+  await hasta(() => eventos.some((e) => e.t === "titulo"));
   expect(eventos.find((e) => e.t === "titulo")).toMatchObject({ texto: "uno dos tres cuatro cinco seis" });
+});
+
+it("orquestador de la plantilla vieja (solo-lectura): se actualiza solo una vez y el original queda de respaldo", async () => {
+  const { mkdir, writeFile, readFile } = await import("node:fs/promises");
+  const cwd = await mkdtemp(join(tmpdir(), "sesion-"));
+  const dir = join(cwd, ".lucas", "lucas", "claude"), viejo = "---\nmotor: claude\norquestador: true\npermisos: solo-lectura\n---\nViejo.\n";
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, "AGENTS.md"), viejo);
+  expect(await Sesion.actualizarPlantilla(cwd, plantillas)).toBe(true);
+  expect(await readFile(join(dir, "AGENTS.respaldo.md"), "utf8")).toBe(viejo);
+  expect(await readFile(join(dir, "AGENTS.md"), "utf8")).toMatch(/permisos: editar/);
+  await writeFile(join(dir, "AGENTS.md"), viejo);  // si el usuario lo vuelve a poner a mano, se respeta
+  expect(await Sesion.actualizarPlantilla(cwd, plantillas)).toBe(false);
 });

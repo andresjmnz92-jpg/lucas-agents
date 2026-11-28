@@ -26,7 +26,7 @@ it("lista, muestra y rechaza cambios", async () => {
   await rechazar(dir, "a.txt"); await rechazar(dir, "nuevo.txt");
   expect(await readFile(join(dir, "a.txt"), "utf8")).toBe("uno\n");
   expect(existsSync(join(dir, "nuevo.txt"))).toBe(false);
-});
+}, 15_000);  // varios procesos git reales: ~2,4 s en reposo, más de 5 s con la suite en paralelo
 
 it("expande adjuntos con y sin rango", async () => {
   await writeFile(join(dir, "b.txt"), "l1\nl2\nl3\n");

@@ -103,20 +103,34 @@ export function contador(campo: HTMLTextAreaElement, max: number) {
 export function formularioEquipo(panel: HTMLElement, modelos: [string, string][], post: (m: unknown) => void, cancelar: () => void) {
   panel.innerHTML = `<form class="nuevo-agente" novalidate><b>${t("fe.titulo")}</b>
     <p class="nota">${t("fe.nota")}</p>
-    <label>${t("fe.nombre")}<input name="equipo" autocomplete="off" placeholder="contenido-blog"></label>
-    <label>${t("fe.mision")}<textarea name="mision" rows="3" placeholder="${t("fe.mision.ph")}"></textarea></label>
-    <div class="dos"><label>${t("fe.frecuencia")}<input name="frecuencia" value="diario 09:00"></label>
-      <label>${t("f.modelo")}<select name="modelo">${[["", t("por.defecto")], ...modelos].map(([v, t]) => `<option value="${escapar(v)}">${escapar(t)}</option>`).join("")}</select></label></div>
+    <label>${t("fe.nombre")}<input name="equipo" autocomplete="off" placeholder="contenido-blog"><span class="ayuda">${t("fe.nombre.ayuda")}</span></label>
+    <label>${t("fe.mision")}<textarea name="mision" rows="8" placeholder="${t("fe.mision.ph")}"></textarea><span class="ayuda">${t("fe.mision.ayuda")}</span></label>
+    <label>${t("fe.frecuencia")}<select name="tipo"><option value="manual">${t("f.manual")}</option><option value="cada">${t("f.cada")}</option>
+      <option value="diario" selected>${t("f.diario")}</option></select></label>
+    <label data-si="cada">${t("f.horas")}<input name="horas" type="number" min="1" value="4"></label>
+    <label data-si="diario">${t("f.hora")}<input name="hora" type="time" value="09:00"></label>
+    <label>${t("fe.modelo")}<select name="modelo">${[["", t("sel.lucas")], ...modelos].map(([v, t]) => `<option value="${escapar(v)}">${escapar(t)}</option>`).join("")}</select></label>
+    <details class="presupuesto"><summary>${t("fe.presupuesto")}</summary><div class="dos">
+      <label>${t("fe.maxagentes")}<input name="maxAgentes" type="number" min="1" max="20" value="6"></label>
+      <label>${t("fe.maxbeats")}<input name="maxPorDia" type="number" min="1" value="6"></label></div></details>
     <p class="error" id="errorCrear" hidden></p>
     <div class="botones"><button class="primario" type="submit">${t("fe.contratar")}</button><button type="button" data-a="cancelar">${t("cancelar")}</button></div></form>`;
   const f = panel.querySelector("form")!, v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value.trim();
-  const mision = contador(f.elements.namedItem("mision") as HTMLTextAreaElement, 380);
-  const revisar = () => { f.querySelector<HTMLButtonElement>("[type=submit]")!.disabled = !/^[\w-]+$/.test(v("equipo")) || v("equipo") === "_sueltos" || !v("mision") || !mision(); };
+  const campo = f.elements.namedItem("mision") as HTMLTextAreaElement, cuenta = document.createElement("span");
+  cuenta.className = "contador"; campo.after(cuenta);
+  const mision = () => { const n = v("mision").length; cuenta.textContent = `${n}/2000`; cuenta.classList.toggle("pasado", n > 2000); return n > 0 && n <= 2000; };
+  const revisar = () => {
+    f.querySelectorAll<HTMLElement>("[data-si]").forEach((l) => (l.hidden = l.dataset.si !== v("tipo")));
+    const agentes = +v("maxAgentes"), beats = +v("maxPorDia");
+    f.querySelector<HTMLButtonElement>("[type=submit]")!.disabled = !/^[\w-]+$/.test(v("equipo")) || v("equipo") === "_sueltos" || !mision()
+      || !(agentes >= 1 && agentes <= 20) || !(beats >= 1) || (v("tipo") === "cada" && !(+v("horas") >= 1)) || (v("tipo") === "diario" && !v("hora"));
+  };
   revisar(); f.addEventListener("input", revisar);
   f.querySelector("[data-a=cancelar]")!.addEventListener("click", cancelar);
   f.addEventListener("submit", (ev) => {
     ev.preventDefault();
-    post({ t: "crearEquipo", equipo: v("equipo"), mision: v("mision"), frecuencia: v("frecuencia") || "diario 09:00", modelo: v("modelo") || undefined });
+    const frecuencia = v("tipo") === "cada" ? `cada ${+v("horas")}h` : v("tipo") === "diario" ? `diario ${v("hora")}` : "manual";
+    post({ t: "crearEquipo", equipo: v("equipo"), mision: v("mision"), frecuencia, modelo: v("modelo") || undefined, maxAgentes: +v("maxAgentes"), maxPorDia: +v("maxPorDia") });
     f.querySelector<HTMLButtonElement>("[type=submit]")!.disabled = true;
   });
 }

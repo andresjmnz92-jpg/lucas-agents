@@ -15,7 +15,7 @@ import { archivar, dirHooks, guardarHooks, leerHooks, listarTools } from "./extr
 import { archivarSquad, crearEquipo, despedir, herramientasEquipos, herramientasManager, listarEquipos, rutaPlan, type Reporte } from "./equipos";
 
 export type MensajeEquipos =
-  | { t: "equipos" } | { t: "crearEquipo"; equipo: string; mision: string; frecuencia: string; modelo?: string }
+  | { t: "equipos" } | { t: "crearEquipo"; equipo: string; mision: string; frecuencia: string; modelo?: string; maxAgentes?: number; maxPorDia?: number }
   | { t: "despedir"; nombre: string } | { t: "verPlan"; equipo: string } | { t: "pausar"; nombre: string; pausado: boolean }
   | { t: "archivarSquad"; equipo: string } | { t: "abrirMemoria"; nombre: string } | { t: "editarAgente"; nombre: string }
   | { t: "abrirDirecto"; nombre: string } | { t: "enviarDirecto"; nombre: string; texto: string } | { t: "pararDirecto"; nombre: string }
@@ -75,9 +75,11 @@ export class PuenteEquipos {
     switch (x.t) {
       case "equipos": await this.enviarEquipos(); return true;
       case "crearEquipo":
-        try { await crearEquipo(cwd, beats, { equipo: x.equipo, mision: x.mision, modelo: x.modelo, frecuencia: parsearFrecuencia(x.equipo, x.frecuencia) }); }
+        try { await crearEquipo(cwd, beats, { equipo: x.equipo, mision: x.mision, modelo: x.modelo, frecuencia: parsearFrecuencia(x.equipo, x.frecuencia), maxAgentes: x.maxAgentes, maxPorDia: x.maxPorDia }); }
         catch (err) { this.o.enviar({ t: "crearError", texto: (err as Error).message }); return true; }
-        this.o.enviar({ t: "creado", nombre: `manager-${x.equipo}` }); await this.enviarEquipos(); return true;
+        this.o.enviar({ t: "creado", nombre: `manager-${x.equipo}` }); await this.enviarEquipos();
+        void beats.correrYa(`manager-${x.equipo}`, t("m.armar")).catch(() => {});  // arma su equipo ya; cada contratación pide aprobación
+        return true;
       case "despedir": {
         const a = (await this.agentes()).find((y) => y.nombre === x.nombre);
         if (!a || !await this.o.confirmar(t("m.despedir.confirma", { n: x.nombre }))) return true;

@@ -1,7 +1,7 @@
 // src/sesion.ts — el cableado que comparten la CLI y la extensión
 import { join, basename } from "node:path";
-import { mkdir, readdir, copyFile, writeFile } from "node:fs/promises";
-import { validarEquipo, type Agente } from "./agentes";
+import { mkdir, readdir, readFile, copyFile, writeFile } from "node:fs/promises";
+import { parsearAgente, validarEquipo, type Agente } from "./agentes";
 import { acortarPrompts, cargarTodos, dirHilos, dirLucas, migrar, rotosMigracion } from "./lucas-dir";
 import { Hilo, tituloDe, type Evento } from "./hilo";
 import { Motor, type Ejecutor, type Resolver } from "./motor";
@@ -104,6 +104,17 @@ export class Sesion {
     return true;
   }
 
+  /** Orquestador de la plantilla vieja (solo-lectura): se cambia solo por la nueva, una vez; el original queda en AGENTS.respaldo.md. */
+  static async actualizarPlantilla(cwd: string, plantillas: string): Promise<boolean> {
+    const dir = join(dirLucas(cwd), "claude"), actual = join(dir, "AGENTS.md"), respaldo = join(dir, "AGENTS.respaldo.md");
+    const texto = await readFile(actual, "utf8").catch(() => undefined);
+    if (texto === undefined || await readFile(respaldo).then(() => true, () => false)) return false;
+    try { const a = parsearAgente("claude", texto); if (!a.orquestador || a.permisos !== "solo-lectura") return false; } catch { return false; }
+    await writeFile(respaldo, texto, "utf8");
+    await copyFile(join(idioma() === "es" ? plantillas : join(plantillas, idioma()), "claude.md"), actual);
+    return true;
+  }
+
   static async crear(o: Opciones): Promise<Sesion> {
     const migrado = await migrar(o.cwd);
     await Sesion.prepararAgentes(o.cwd, o.plantillas);
@@ -113,6 +124,7 @@ export class Sesion {
     const acortados = await acortarPrompts(o.cwd, o.plantillas, o.acortar ?? (async (t, k) => resumirClaude(t, k, await o.env?.("claude"))));
     if (acortados) o.emitir({ t: "mensaje", de: "sistema", para: "usuario", ts: Date.now(),
       texto: t("s.acortados", { n: acortados }) });
+    if (await Sesion.actualizarPlantilla(o.cwd, o.plantillas)) o.emitir({ t: "mensaje", de: "sistema", para: "usuario", ts: Date.now(), texto: t("s.plantilla") });
     const agentes = await cargarTodos(o.cwd);
     const orq = validarEquipo(agentes);
     let s: Sesion | undefined;

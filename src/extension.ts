@@ -19,7 +19,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     { dispose: () => vista.apagarRemoto() },
     vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration("lucas.idioma")) { leerIdioma(); vista.avisarIdioma(); } }),
     vscode.commands.registerCommand("lucas.configurar", async () => {
-      await vscode.commands.executeCommand("lucas.chat.focus"); await vista.configurar(true); }),
+      await vscode.commands.executeCommand("lucas.chat.focus"); await vista.configurar(true, "cuentas"); }),
   );
 }
 
