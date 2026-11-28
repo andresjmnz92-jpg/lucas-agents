@@ -1,0 +1,20 @@
+// src/extension.ts
+import * as vscode from "vscode";
+import { Vista } from "./vista";
+
+export function activate(ctx: vscode.ExtensionContext) {
+  const vista = new Vista(ctx);
+  ctx.subscriptions.push(
+    vscode.window.registerWebviewViewProvider("lucas.chat", vista, { webviewOptions: { retainContextWhenHidden: true } }),
+    vscode.commands.registerCommand("lucas.abrir", () => vscode.commands.executeCommand("lucas.chat.focus")),
+    vscode.commands.registerCommand("lucas.abrirEnEditor", () => vista.abrirEnEditor()),
+    vscode.commands.registerCommand("lucas.nuevoAgente", () => vista.nuevoAgente()),
+    vscode.commands.registerCommand("lucas.remoto", () => vista.alternarRemoto()),
+    vscode.commands.registerCommand("lucas.agentes", () => vista.mostrarAgentes()),
+    { dispose: () => vista.apagarRemoto() },
+    vscode.commands.registerCommand("lucas.configurar", async () => {
+      await vscode.commands.executeCommand("lucas.chat.focus"); await vista.configurar(true); }),
+  );
+}
+
+export function deactivate() {}

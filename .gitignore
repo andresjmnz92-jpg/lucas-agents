@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.env
+*.vsix
+.claude/
+.lucas/
+.multiagente/
+.superpowers/
+docs/diseno.md
+docs/superpowers/
+CLAUDE.md

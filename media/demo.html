@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Lucas — demo de la UI</title>
+<!-- Abre este archivo en el navegador después de `npm run build`. Las variables imitan el tema oscuro de VS Code.
+     demo.html?vacio muestra el estado vacío; demo.html?menu abre el menú +; demo.html?w=300 fija el ancho del panel.
+     demo.html?agentes abre el panel de agentes con beats; ?nuevo abre su formulario; ?movil usa la vista del celular. -->
+<style>
+  :root {
+    --vscode-font-family: "Segoe UI", system-ui, sans-serif; --vscode-font-size: 13px;
+    --vscode-editor-font-family: Consolas, monospace;
+    --vscode-foreground: #cccccc; --vscode-descriptionForeground: #9d9d9d; --vscode-errorForeground: #f85149;
+    --vscode-sideBar-background: #181818; --vscode-editor-background: #1f1f1f; --vscode-panel-border: #2b2b2b;
+    --vscode-input-background: #313131; --vscode-input-foreground: #cccccc; --vscode-input-border: #3c3c3c; --vscode-focusBorder: #0078d4;
+    --vscode-button-background: #0078d4; --vscode-button-foreground: #ffffff; --vscode-button-hoverBackground: #026ec1;
+    --vscode-button-secondaryBackground: #313131; --vscode-button-secondaryForeground: #cccccc; --vscode-button-secondaryHoverBackground: #3c3c3c;
+    --vscode-textCodeBlock-background: #2b2b2b; --vscode-textLink-foreground: #4daafc;
+    --vscode-list-hoverBackground: #2a2d2e; --vscode-list-activeSelectionBackground: #04395e; --vscode-list-activeSelectionForeground: #ffffff;
+    --vscode-editorSuggestWidget-background: #202020; --vscode-editorSuggestWidget-border: #454545;
+    --vscode-charts-blue: #3794ff; --vscode-charts-purple: #b180d7; --vscode-charts-yellow: #cca700;
+    --vscode-charts-green: #89d185; --vscode-charts-orange: #d18616; --vscode-charts-red: #f14c4c;
+  }
+  body { width: 100%; margin: 0 auto !important; border: 1px solid #333; }
+</style>
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<script>
+  if (location.search.includes("movil")) document.documentElement.classList.add("web");
+  const ahora = Date.now(), min = 60000;
+  const beats = [
+    { nombre: "seo", motor: "claude", modelo: "claude-sonnet-5-5", hoy: 3, proximo: ahora + 130 * min,
+      config: { frecuencia: { tipo: "cada", horas: 4 }, tarea: "Revisar páginas nuevas", maxPorDia: 6, pausado: false },
+      ultimo: { agente: "seo", inicio: ahora - 2 * min, estado: "corriendo", resumen: "Revisando las páginas de servicios…", hilo: "beat-seo.jsonl", origen: "programado" } },
+    { nombre: "pruebas", motor: "codex", modelo: "gpt-6-sol", hoy: 1, proximo: ahora + 14 * 60 * min,
+      config: { frecuencia: { tipo: "diario", hora: "09:00" }, tarea: "Correr la suite", maxPorDia: 6, pausado: false },
+      ultimo: { agente: "pruebas", inicio: ahora - 41 * min, fin: ahora - 40 * min, estado: "error", resumen: "npx vitest run falló: 2 pruebas rotas en test/contacto.test.ts (validarEmail acepta \"a@\"). Dejé el detalle en el hilo.", hilo: "beat-pruebas.jsonl", origen: "programado" } },
+    { nombre: "revisor", motor: "claude", hoy: 0,
+      config: { frecuencia: { tipo: "despues", de: "seo" }, tarea: "Revisar lo que hizo seo", maxPorDia: 4, pausado: true },
+      ultimo: { agente: "revisor", inicio: ahora - 26 * 60 * min, fin: ahora - 26 * 60 * min + 3 * min, estado: "ok", resumen: "Todo bien con los títulos. Sugiero acortar dos meta descripciones.", hilo: "beat-revisor.jsonl", origen: { agente: "seo" } } },
+  ];
+
+  const w = new URLSearchParams(location.search).get("w"); if (w) document.body.style.width = w + "px";  // demo.html?w=300: panel estrecho
+  const enviar = (m) => window.postMessage(m, "*");
+  const ev = (e) => enviar({ t: "evento", e: { ts: Date.now(), ...e } });
+  const base = { hilo: "2026-11-25T20-00-00-000Z.jsonl", agentes: ["claude", "codex", "revisor"], orquestador: "claude",
+    prefs: { modelo: "opus", esfuerzo: "low", permisos: "auto" }, codex: ["gpt-6-sol", "gpt-6.1-terra"],
+    modelos: [{ value: "default", displayName: "Default" }, { value: "opus", displayName: "Opus 5.5", supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"] }, { value: "haiku", displayName: "Haiku" }] };
+  window.acquireVsCodeApi = () => ({ postMessage(m) {
+    console.log("al host:", m);
+    if (m.t === "listo") { enviar({ t: "estado", ...base, trabajando: false }); if (!location.search.includes("vacio")) setTimeout(guion, 300); }
+    if (m.t === "historial") enviar({ t: "hilos", lista: [{ archivo: "2026-11-25T20-00-00-000Z.jsonl", titulo: "Validar email del formulario", ts: Date.now() - 7200000 }, { archivo: "2026-11-24T18-12-00-000Z.jsonl", ts: Date.now() - 90000000 }] });
+    if (m.t === "listarBeats") enviar({ t: "beats", lista: beats });
+    if (m.t === "crear") setTimeout(() => enviar({ t: "crearError", texto: "Demo: aquí el motor crearía el agente." }), 200);
+    if (m.t === "parar") enviar({ t: "estado", ...base, trabajando: false });
+  } });
+
+  async function guion() {
+    const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+    enviar({ t: "estado", ...base, trabajando: true });
+    ev({ t: "mensaje", de: "usuario", para: "claude", texto: "Agrega una validación de email al formulario de contacto." });
+    ev({ t: "titulo", texto: "Validar email del formulario" });
+    for (const [nombre, detalle] of [["Glob", '{"pattern":"src/**/*.ts"}'], ["Grep", '{"pattern":"email","path":"src"}'], ["Read", '{"file_path":"C:\\web\\src\\contacto.ts"}']]) ev({ t: "herramienta", de: "claude", nombre, detalle });
+    await espera(200);
+    for (const trozo of ["Voy a ", "revisar el formulario ", "y le paso la tarea a **codex**.\n\n", "```ts\nconst ok = /@/.test(email);\n```\n"]) { await espera(250); ev({ t: "delta", de: "claude", texto: trozo }); }
+    ev({ t: "herramienta", de: "claude", nombre: "Agent", detalle: '{"description":"Revisar el formulario","prompt":"..."}' });
+    await espera(300);
+    ev({ t: "mensaje", de: "claude", para: "codex", texto: "Implementa la validación de email en `src/contacto.ts`.\n\nRequisitos:\n1. Rechazar vacío\n2. Rechazar sin @\n3. Mostrar el error bajo el campo\n4. Agregar una prueba" });
+    await espera(300);
+    ev({ t: "herramienta", de: "codex", nombre: "shell", detalle: "rg -n email src/" });
+    ev({ t: "herramienta", de: "codex", nombre: "shell", detalle: "npx vitest run test/contacto.test.ts" });
+    await espera(300);
+    ev({ t: "mensaje", de: "codex", para: "claude", texto: "Listo. Agregué `validarEmail` y una prueba. Todo pasa." });
+    ev({ t: "permiso", id: "p1", de: "claude", herramienta: "Bash", detalle: '{"command":"npm test"}' });
+    await espera(300);
+    ev({ t: "mensaje", de: "claude", para: "usuario", texto: "Hecho. Codex agregó la validación y una prueba. Revisa los cambios abajo. <script>alert('no')<\/script>" });
+    ev({ t: "cambios", archivos: ["src/contacto.ts", "test/contacto.test.ts"] });
+    ev({ t: "error", de: "revisor", texto: "Ejemplo de error" });
+    ev({ t: "herramienta", de: "revisor", nombre: "Bash", detalle: '{"command":"git diff --stat"}' });
+    enviar({ t: "estado", ...base, trabajando: false });
+    enviar({ t: "estado", ...base, trabajando: true });
+    ev({ t: "herramienta", de: "codex", nombre: "shell", detalle: "npx vitest run" });
+    enviar({ t: "imagen", tipo: "image/svg+xml", datos: btoa('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#19b6a4"/></svg>') });
+    if (location.search.includes("menu")) document.getElementById("bMas").click();
+    enviar({ t: "beat", r: beats[2].ultimo });
+    if (/agentes|nuevo/.test(location.search)) enviar({ t: "verAgentes" });
+    if (location.search.includes("nuevo")) setTimeout(() => {
+      document.getElementById("bNuevoAgente").click();
+      const f = document.querySelector(".nuevo-agente");
+      f.nombre.value = "seo"; f.tipo.value = "diario"; f.tarea.value = "Revisa las páginas nuevas y deja una lista de arreglos.";
+      f.dispatchEvent(new Event("input", { bubbles: true }));
+    }, 100);
+    document.querySelector(".herrs .resumen").click();
+  }
+</script>
+<script src="../dist/webview.js"></script>
+</body>
+</html>

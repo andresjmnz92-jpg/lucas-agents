@@ -1,0 +1,135 @@
+{
+  "name": "lucas-agents",
+  "displayName": "Lucas Agents",
+  "description": "Chat con Claude Code y Codex en un mismo hilo. Squads, beats, herramientas y hooks. / Claude Code and Codex in one chat thread.",
+  "version": "0.0.1",
+  "publisher": "todo-publisher",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/andresjmnz92-jpg/lucas-agents.git"
+  },
+  "bugs": {
+    "url": "https://github.com/andresjmnz92-jpg/lucas-agents/issues"
+  },
+  "homepage": "https://github.com/andresjmnz92-jpg/lucas-agents#readme",
+  "keywords": ["claude", "claude code", "codex", "chat", "ai", "agents", "multi-agent", "squads"],
+  "categories": ["AI", "Chat", "Other"],
+  "galleryBanner": {
+    "color": "#1b1b1b",
+    "theme": "dark"
+  },
+  "type": "module",
+  "icon": "logo/lucas-128.png",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "main": "./dist/extension.cjs",
+  "bin": {
+    "multiagente": "dist/cli.js"
+  },
+  "activationEvents": [
+    "onView:lucas.chat",
+    "onCommand:lucas.abrir",
+    "onCommand:lucas.abrirEnEditor",
+    "onCommand:lucas.nuevoAgente",
+    "onCommand:lucas.configurar",
+    "onCommand:lucas.remoto",
+    "onCommand:lucas.agentes"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "lucas",
+          "title": "Lucas Agents",
+          "icon": "logo/lucas-mono.svg"
+        }
+      ]
+    },
+    "views": {
+      "lucas": [
+        {
+          "type": "webview",
+          "id": "lucas.chat",
+          "name": "Lucas Agents"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "lucas.abrir",
+        "title": "Abrir chat",
+        "category": "Lucas"
+      },
+      {
+        "command": "lucas.abrirEnEditor",
+        "title": "Abrir en una pestaña",
+        "category": "Lucas",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "lucas.nuevoAgente",
+        "title": "Nuevo agente",
+        "category": "Lucas"
+      },
+      {
+        "command": "lucas.configurar",
+        "title": "Configurar cuentas",
+        "category": "Lucas"
+      },
+      {
+        "command": "lucas.remoto",
+        "title": "Acceso desde el celular",
+        "category": "Lucas"
+      },
+      {
+        "command": "lucas.agentes",
+        "title": "Squads",
+        "category": "Lucas"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "lucas.abrirEnEditor",
+          "when": "view == lucas.chat",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Lucas Agents",
+      "properties": {
+        "lucas.topeVueltas": {
+          "type": "number",
+          "default": 10,
+          "minimum": 1,
+          "description": "Máximo de pedidos entre agentes por cada mensaje tuyo."
+        },
+        "lucas.remoto.puerto": {
+          "type": "number",
+          "default": 7777,
+          "description": "Puerto local (solo 127.0.0.1) del acceso desde el celular. Tailscale Serve lo publica en tu tailnet."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.332",
+    "marked": "^18.3.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "~1.95.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  }
+}

@@ -1,0 +1,12 @@
+**
+!package.json
+!README.md
+!LICENSE
+!CHANGELOG.md
+!dist/extension.cjs
+!dist/webview.js
+!media/estilos.css
+!plantillas/**
+!logo/lucas-128.png
+!logo/lucas-mono.svg
+!logo/lucas.svg

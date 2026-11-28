@@ -1,0 +1,6 @@
+{"type":"thread.started","thread_id":"01a21489-a8ec-7261-b6f0-7db1d63f775d"}
+{"type":"turn.started"}
+{"type":"item.started","item":{"id":"item_0","type":"command_execution","command":"powershell.exe -Command \"Set-Content -LiteralPath 'hola.txt' -Value 'hola'\""}}
+{"type":"item.completed","item":{"id":"item_0","type":"command_execution","command":"powershell.exe -Command \"Set-Content -LiteralPath 'hola.txt' -Value 'hola'\""}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"OK."}}
+{"type":"turn.completed","usage":{"input_tokens":52630,"output_tokens":123}}
