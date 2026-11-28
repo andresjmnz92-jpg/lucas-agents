@@ -4,6 +4,7 @@ import { dirHilos } from "./lucas-dir";
 import { Hilo, type Evento } from "./hilo";
 import { SesionClaude, type PedirPermiso, type HerramientaSdk } from "./claude";
 import { correrCodex } from "./codex";
+import { t } from "../media/i18n";
 import { argsHooksCodex, lineasCodex } from "./extras";
 import type { Agente } from "./agentes";
 import type { MotorId } from "./cuentas";
@@ -24,7 +25,7 @@ export class Directos {
   parar(nombre: string) { this.aborts.get(nombre)?.abort(); }
 
   async enviar(a: Agente, texto: string) {
-    if (this.aborts.has(a.nombre)) throw new Error(`${a.nombre} todavía está respondiendo.`);
+    if (this.aborts.has(a.nombre)) throw new Error(t("d.respondiendo", { n: a.nombre }));
     const abort = new AbortController(); this.aborts.set(a.nombre, abort);
     const hilo = new Hilo(archivoDirecto(this.o.cwd, a));
     const emitir = (e: Evento) => { this.o.emitir(a.nombre, e); hilo.agregar(e).catch(() => {}); };
@@ -33,7 +34,7 @@ export class Directos {
       let r: string;
       if (a.motor === "codex") {
         const c = await correrCodex({ cwd: this.o.cwd, signal: abort.signal, env: await this.o.env?.("codex"), modelo: a.modelo,
-          tarea: this.hilosCodex.has(a.nombre) ? texto : `${a.instrucciones}${await lineasCodex(this.o.cwd, a)}\n\n---\nTarea:\n${texto}`, threadId: this.hilosCodex.get(a.nombre), extra: await argsHooksCodex(this.o.cwd, a),
+          tarea: this.hilosCodex.has(a.nombre) ? texto : `${a.instrucciones}\n\n${t("prompt.idioma")}${await lineasCodex(this.o.cwd, a)}\n\n---\n${t("prompt.tarea")}\n${texto}`, threadId: this.hilosCodex.get(a.nombre), extra: await argsHooksCodex(this.o.cwd, a),
           sandbox: a.permisos === "editar" ? "workspace-write" : "read-only",
           onEvento: (tipo, t) => { if (tipo === "comando") emitir({ t: "herramienta", de: a.nombre, nombre: "shell", detalle: t.slice(0, 200), ts: Date.now() }); } });
         this.hilosCodex.set(a.nombre, c.threadId); r = c.texto;

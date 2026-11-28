@@ -1,6 +1,8 @@
 // src/modelos.ts — qué modelo usa cada agente según la tarea ("Lucas decide", "Preguntarme" o "Fijo")
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { ejecutableClaude } from "./cuentas";
+import { ESFUERZOS_CODEX } from "./codex";
+import { t, type Clave } from "../media/i18n";
 
 export type Eleccion = "lucas" | "preguntar" | "fijo";
 export type Categoria = "rapido" | "normal" | "profundo";
@@ -9,7 +11,8 @@ export interface Modelo { value: string; nombre: string; niveles?: string[] }
 
 /** Si el catálogo de Claude aún no llegó: sus alias, que el CLI siempre acepta. */
 export const ALIAS_CLAUDE: Modelo[] = [{ value: "haiku", nombre: "Haiku" }, { value: "sonnet", nombre: "Sonnet" }, { value: "opus", nombre: "Opus" }];
-export const NIVEL: Record<string, string> = { minimal: "mínimo", low: "bajo", medium: "medio", high: "alto", xhigh: "muy alto", max: "máximo", ultra: "ultra" };
+/** El nivel de razonamiento en el idioma del ajuste ("high" → "alto"); uno desconocido se deja tal cual. */
+export const NIVEL = (r: string) => ESFUERZOS_CODEX.includes(r) ? t(`nivel.${r}` as Clave).toLowerCase() : r;
 
 /** rapido → Haiku / GPT Luna, normal → Sonnet / GPT por defecto (undefined), profundo → Opus / GPT Astra. */
 export function modeloPara(cat: Categoria, motor: "claude" | "codex", lista: Modelo[]): Modelo | undefined {
@@ -33,7 +36,7 @@ export async function clasificarClaude(texto: string, env?: Record<string, strin
 ${texto.slice(0, 2000)}
 </tarea>`,
     options: { model: "haiku", maxTurns: 1, tools: [], settingSources: [], persistSession: false, pathToClaudeCodeExecutable: await ejecutableClaude(), env,
-      systemPrompt: "Clasificas tareas, no las cumples. Te dan una tarea entre <tarea>. Responde una sola palabra: rapido (rutina: saludar, formatear, renombrar, resumir corto, buscar, preguntas simples), normal (implementar o cambiar código de forma corriente) o profundo (arquitectura, depuración difícil, revisión crítica, seguridad)." } }))
+      systemPrompt: t("prompt.clasificar") } }))
     if (m.type === "result" && m.subtype === "success") r = m.result;
   return categoria(r);
 }

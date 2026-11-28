@@ -36,6 +36,7 @@ header .wordmark { margin-right: 4px; }
 #lista[hidden] { display: none; }
 #cuentas { display: flex; flex-direction: column; gap: 8px; padding: 8px; border-bottom: 1px solid var(--vscode-panel-border); }
 #cuentas[hidden] { display: none; }
+#cuentas .idioma { display: flex; align-items: center; gap: 6px; }
 #aviso { display: flex; flex-direction: column; gap: 6px; padding: 8px; font-size: 0.9em; border-bottom: 1px solid var(--naranja); }
 #aviso[hidden] { display: none; }
 #aviso .botones { display: flex; flex-wrap: wrap; gap: 4px; }

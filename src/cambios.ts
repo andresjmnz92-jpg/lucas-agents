@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { join } from "node:path";
 import { rm } from "node:fs/promises";
+import { t } from "../media/i18n";
 
 const run = promisify(execFile);
 const git = (cwd: string, ...args: string[]) => run("git", args, { cwd }).then((r) => r.stdout);
@@ -37,7 +38,7 @@ export async function verDiff(cwd: string, archivo?: string): Promise<string> {
 
 /** Deshace un archivo, solo si está entre los cambiados (que ya excluye .lucas/): nunca borra memoria, hooks ni nada ajeno. */
 export async function rechazar(cwd: string, archivo: string) {
-  if (!(await archivosCambiados(cwd)).includes(archivo)) throw new Error(`${archivo} no está entre los cambiados: no se toca`);
+  if (!(await archivosCambiados(cwd)).includes(archivo)) throw new Error(t("c.nocambiado", { x: archivo }));
   if (await esNuevo(cwd, archivo)) await rm(join(cwd, archivo));
   else await git(cwd, "checkout", "HEAD", "--", archivo);
 }

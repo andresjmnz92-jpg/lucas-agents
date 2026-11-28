@@ -11,9 +11,8 @@ import { tool, createSdkMcpServer, type HookCallbackMatcher, type HookEvent } fr
 import { z } from "zod";
 import type { Agente } from "./agentes";
 import { dirSquad } from "./lucas-dir";
+import { t } from "../media/i18n";
 
-export const REGLA = "Si un agente se equivoca y solo luce mal → se corrige en su prompt (editar_agente). Si se equivoca y hace daño (borra, envía, publica, gasta, toca datos de otros) → " +
-  "se bloquea en código con un hook. Si necesita hacer algo nuevo y repetible → se le crea una herramienta (subworkflow de código en la carpeta del proyecto).";
 export const NOMBRE = /^[\w-]+$/;
 const MAX_SALIDA = 20_000, TIMEOUT_HOOK = 10_000;
 /** Para hooks "no borrar/pisar": úsese con new RegExp(PATRON_BORRADO, "i") sobre JSON.stringify(entrada). Cubre bash, PowerShell
@@ -66,13 +65,13 @@ export async function listarTools(cwd: string, a: Agente): Promise<Tool[]> {
 }
 
 /** Ejecuta index.mjs de la herramienta: cwd = carpeta del proyecto, timeout de tool.json (60 s por defecto), salida ≤ 20 KB. */
-export async function correrTool(cwd: string, t: Pick<Tool, "dir" | "timeout">, raiz: string, entrada: unknown): Promise<string> {
-  const script = join(t.dir, "index.mjs");
-  if (!dentro(raiz, script)) throw new Error(`Ruta fuera de la carpeta permitida: ${script}`);
-  const s = typeof t.timeout === "number" && t.timeout >= 1 && t.timeout <= 600 ? t.timeout : 60;
+export async function correrTool(cwd: string, tl: Pick<Tool, "dir" | "timeout">, raiz: string, entrada: unknown): Promise<string> {
+  const script = join(tl.dir, "index.mjs");
+  if (!dentro(raiz, script)) throw new Error(t("x.ruta.fuera", { x: script }));
+  const s = typeof tl.timeout === "number" && tl.timeout >= 1 && tl.timeout <= 600 ? tl.timeout : 60;
   const r = await correrNode(script, entrada ?? {}, { cwd, timeoutMs: s * 1000 });
-  if (r.tiempo) throw new Error(`La herramienta no terminó en ${s} s`);
-  if (r.codigo !== 0) throw new Error(`La herramienta salió con ${r.codigo}: ${(r.error || r.salida).slice(-1000)}`);
+  if (r.tiempo) throw new Error(t("x.tool.tiempo", { s }));
+  if (r.codigo !== 0) throw new Error(t("x.tool.salio", { c: String(r.codigo), x: (r.error || r.salida).slice(-1000) }));
   return r.salida;
 }
 
@@ -111,8 +110,8 @@ export async function lineasCodex(cwd: string, a: Agente): Promise<string> {
   const ts = await listarTools(cwd, a);
   if (!ts.length) return "";
   const linea = (t: Tool) => lineaTool(aBarras(relative(cwd, join(t.dir, "index.mjs"))));
-  return "\n\nTus herramientas (código local; entrada JSON por stdin, salida JSON por stdout; escribe la entrada en entrada.json):\n" +
-    ts.map((t) => `- ${t.nombre}: ${t.descripcion.replace(/`/g, "'").replace(/\s+/g, " ").trim()} Entrada: ${JSON.stringify(t.entrada ?? {})}. Correr: \`${linea(t)}\``).join("\n");
+  return "\n\n" + t("x.tools.cab") + "\n" +
+    ts.map((h) => t("x.tool.linea", { n: h.nombre, d: h.descripcion.replace(/`/g, "'").replace(/\s+/g, " ").trim(), e: JSON.stringify(h.entrada ?? {}), l: linea(h) })).join("\n");
 }
 
 // ---------- hooks ----------
@@ -123,7 +122,7 @@ const hookValido = (h: Hook) => !!h && typeof h === "object" && typeof h.nombre 
 /** hooks.json leído; `error` si existe pero está dañado (JSON inválido, no array, entrada rara): entonces se bloquea todo. */
 async function registro(a: Agente): Promise<{ hooks: Hook[]; error?: string }> {
   if (!a.dir) return { hooks: [] };
-  const roto = { hooks: [], error: `hooks.json de ${a.nombre} está dañado: todo bloqueado hasta arreglarlo (${registroHooks(a)}).` };
+  const roto = { hooks: [], error: t("x.hooks.roto", { n: a.nombre, x: registroHooks(a) }) };
   let texto: string;
   try { texto = await readFile(registroHooks(a), "utf8"); } catch (e) { return (e as NodeJS.ErrnoException).code === "ENOENT" ? { hooks: [] } : roto; }
   try { const h = JSON.parse(texto); if (Array.isArray(h) && h.every(hookValido)) return { hooks: h }; } catch { /* dañado */ }
@@ -138,33 +137,32 @@ export const guardarHooks = (a: Agente, hs: Hook[]) => writeFile(registroHooks(a
 const PROTEGIDO = /\.lucas(?:\/[^\s"'`/;|&<>]*){0,3}\/?(?=$|[\s"'`;|&<>)])|\.lucas\/[^\s"'`]*?\b(?:hooks|tools)\b|hooks\.json|_codex(?:-\w+)?\.mjs|lucas-hooks/i;
 const ESCRIBEN = /^(?:Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell)$/;
 const tocaProtegido = (entrada: unknown) => PROTEGIDO.test((JSON.stringify(entrada ?? "") ?? "").replace(/\\+/g, "/"));
-const NO_TOCAR = "Los hooks, hooks.json y tools/ de los agentes solo los cambia Lucas (crear_hook, crear_tool, editar_tool): bloqueado.";
 
 /** Corredor de hooks de Codex: Codex deja pasar la herramienta si el hook falla o tarda; este falla CERRADO. */
-export const RUNNER_CODEX = `// Lo escribe Lucas. Corre un hook de Codex (formato nativo) y falla CERRADO: si el hook falla, tarda más de 10 s o responde mal, niega.
+export const runnerCodex = () => `// Lo escribe Lucas. Corre un hook de Codex (formato nativo) y falla CERRADO: si el hook falla, tarda más de 10 s o responde mal, niega.
 import { spawn } from "node:child_process";
 const negar = (m) => { process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: m } })); process.exit(0); };
-process.on("uncaughtException", (e) => negar("Corredor de hooks roto: " + (e && e.message) + ". Bloqueado."));
+process.on("uncaughtException", (e) => negar(${JSON.stringify(t("x.run.roto"))}.replace("{x}", () => String(e && e.message))));
 let entrada = "";
 process.stdin.setEncoding("utf8").on("data", (d) => (entrada += d)).on("end", () => {
-  if (process.argv[2] === "--roto") return negar("hooks.json de este agente está dañado: todo bloqueado hasta arreglarlo.");
-  let x; try { x = JSON.parse(entrada); } catch { return negar("Entrada del hook ilegible: bloqueado."); }
-  if (${PROTEGIDO}.test((JSON.stringify(x?.tool_input ?? "") ?? "").replace(/\\\\+/g, "/"))) return negar(${JSON.stringify(NO_TOCAR)});
+  if (process.argv[2] === "--roto") return negar(${JSON.stringify(t("x.run.json"))});
+  let x; try { x = JSON.parse(entrada); } catch { return negar(${JSON.stringify(t("x.run.entrada"))}); }
+  if (${PROTEGIDO}.test((JSON.stringify(x?.tool_input ?? "") ?? "").replace(/\\\\+/g, "/"))) return negar(${JSON.stringify(t("x.no.tocar"))});
   if (!process.argv[2]) process.exit(0);
   const p = spawn(process.execPath, [process.argv[2]], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
   let out = "", err = "";
-  const t = setTimeout(() => { p.kill(); negar("Hook sin respuesta en 10 s: bloqueado."); }, ${TIMEOUT_HOOK});
+  const t = setTimeout(() => { p.kill(); negar(${JSON.stringify(t("x.run.tiempo"))}); }, ${TIMEOUT_HOOK});
   p.stdout.setEncoding("utf8").on("data", (d) => (out += d)); p.stderr.setEncoding("utf8").on("data", (d) => (err += d));
-  p.on("error", (e) => negar("Hook roto: " + e.message));
+  p.on("error", (e) => negar(${JSON.stringify(t("x.run.hookroto"))}.replace("{x}", () => e.message)));
   p.on("close", (code) => {
     clearTimeout(t);
-    if (code === 2) return negar(err.trim() || "Bloqueado por hook.");
-    if (code !== 0) return negar("Hook falló (" + code + "): " + err.slice(-300));
+    if (code === 2) return negar(err.trim() || ${JSON.stringify(t("x.run.bloqueado"))});
+    if (code !== 0) return negar(${JSON.stringify(t("x.run.fallo"))}.replace("{c}", () => code).replace("{x}", () => err.slice(-300)));
     if (!out.trim()) process.exit(0);  // nada = permitir (formato nativo)
-    let j; try { j = JSON.parse(out); } catch { return negar("Hook respondió algo que no es JSON: bloqueado."); }
+    let j; try { j = JSON.parse(out); } catch { return negar(${JSON.stringify(t("x.run.nojson"))}); }
     const h = j && typeof j === "object" ? j.hookSpecificOutput : undefined;
     if (h && typeof h === "object" && h.permissionDecision === "allow") process.exit(0);
-    negar((h && typeof h.permissionDecisionReason === "string" && h.permissionDecisionReason) || (j && typeof j.reason === "string" && j.reason) || "Bloqueado por hook.");
+    negar((h && typeof h.permissionDecisionReason === "string" && h.permissionDecisionReason) || (j && typeof j.reason === "string" && j.reason) || ${JSON.stringify(t("x.run.bloqueado"))});
   });
   p.stdin.on("error", () => {}); p.stdin.end(entrada);
 });
@@ -176,8 +174,8 @@ async function escribirSiCambia(ruta: string, texto: string) { if ((await readFi
 /** El corredor vive fuera del proyecto: <tmp>/lucas-hooks/_codex-<hash>.mjs. */
 async function escribirRunner() {
   await mkdir(TMP(), { recursive: true });
-  const r = join(TMP(), `_codex-${hash(RUNNER_CODEX)}.mjs`);
-  await escribirSiCambia(r, RUNNER_CODEX);
+  const runner = runnerCodex(), r = join(TMP(), `_codex-${hash(runner)}.mjs`);
+  await escribirSiCambia(r, runner);
   return r;
 }
 
@@ -193,26 +191,26 @@ export async function fotoHooks(a: Agente): Promise<FotoHooks> {
 }
 
 /** Decide con un hook. Formato Lucas: stdin {herramienta, entrada, agente, cwd} → {permitir, motivo}. Formato codex: el nativo,
- * pasando por RUNNER_CODEX. Falla CERRADO: error, timeout o respuesta rara = no se permite. `dir`: de dónde se corre (la foto). */
+ * pasando por runnerCodex(). Falla CERRADO: error, timeout o respuesta rara = no se permite. `dir`: de dónde se corre (la foto). */
 export async function ejecutarHook(cwd: string, a: Agente, h: Hook, herramienta: string, entrada: unknown, timeoutMs = TIMEOUT_HOOK, dir = dirHooks(a)): Promise<{ permitir: boolean; motivo?: string }> {
   const script = join(dir, h.archivo);
-  if (!dentro(dir, script)) return { permitir: false, motivo: `Hook ${h.nombre}: ruta fuera de la carpeta del agente.` };
+  if (!dentro(dir, script)) return { permitir: false, motivo: t("x.hook.ruta", { n: h.nombre }) };
   if (h.formato === "codex") {
     const runner = await escribirRunner();
     const r = await correrNode(runner, { hook_event_name: "PreToolUse", tool_name: herramienta, tool_input: entrada, cwd }, { cwd, timeoutMs: timeoutMs + 5000, args: [script] });
-    if (r.codigo !== 0 || r.tiempo) return { permitir: false, motivo: `Hook ${h.nombre} falló: bloqueado.` };
+    if (r.codigo !== 0 || r.tiempo) return { permitir: false, motivo: t("x.hook.fallo", { n: h.nombre }) };
     if (!r.salida.trim()) return { permitir: true };
     try { const j = JSON.parse(r.salida); return { permitir: false, motivo: j.hookSpecificOutput?.permissionDecisionReason }; }
-    catch { return { permitir: false, motivo: `Hook ${h.nombre} respondió algo raro: bloqueado.` }; }
+    catch { return { permitir: false, motivo: t("x.hook.raro", { n: h.nombre }) }; }
   }
   const r = await correrNode(script, { herramienta, entrada, agente: a.nombre, cwd }, { cwd, timeoutMs });
-  if (r.tiempo) return { permitir: false, motivo: `Hook ${h.nombre} no respondió en ${timeoutMs / 1000} s: bloqueado.` };
-  if (r.codigo !== 0) return { permitir: false, motivo: `Hook ${h.nombre} falló (${r.codigo}): bloqueado. ${r.error.slice(-300)}` };
+  if (r.tiempo) return { permitir: false, motivo: t("x.hook.sinrespuesta", { n: h.nombre, s: timeoutMs / 1000 }) };
+  if (r.codigo !== 0) return { permitir: false, motivo: t("x.hook.fallo.cod", { n: h.nombre, c: String(r.codigo), x: r.error.slice(-300) }) };
   try {
     const j = JSON.parse(r.salida);
     if (j.permitir === true) return { permitir: true };
-    return { permitir: false, motivo: typeof j.motivo === "string" ? j.motivo : `Bloqueado por el hook ${h.nombre}.` };
-  } catch { return { permitir: false, motivo: `Hook ${h.nombre} respondió algo que no es JSON: bloqueado.` }; }
+    return { permitir: false, motivo: typeof j.motivo === "string" ? j.motivo : t("x.hook.bloqueado", { n: h.nombre }) };
+  } catch { return { permitir: false, motivo: t("x.hook.nojson", { n: h.nombre }) }; }
 }
 
 /** Los hooks que aplican a una herramienta; un regex roto aplica siempre (mejor bloquear de más). */
@@ -220,13 +218,13 @@ const aplica = (h: Hook, herramienta: string) => { try { return new RegExp(`^(?:
 
 /** Revisa la protección implícita y todos los hooks que aplican; el primero que niega manda. Sin `foto`, toma una ahora. */
 export async function revisarHooks(cwd: string, a: Agente, herramienta: string, entrada: unknown, foto?: FotoHooks) {
-  if (ESCRIBEN.test(herramienta) && tocaProtegido(entrada)) return { permitir: false, motivo: NO_TOCAR };
+  if (ESCRIBEN.test(herramienta) && tocaProtegido(entrada)) return { permitir: false, motivo: t("x.no.tocar") };
   const f = foto ?? await fotoHooks(a);
   if (f.error) return { permitir: false, motivo: f.error };
   const rs = await Promise.all(f.hooks.filter((h) => aplica(h, herramienta))
-    .map(async (h) => ({ h, r: await ejecutarHook(cwd, a, h, herramienta, entrada, TIMEOUT_HOOK, f.dir).catch(() => ({ permitir: false, motivo: `Hook ${h.nombre} falló: bloqueado.` })) })));
+    .map(async (h) => ({ h, r: await ejecutarHook(cwd, a, h, herramienta, entrada, TIMEOUT_HOOK, f.dir).catch(() => ({ permitir: false, motivo: t("x.hook.fallo", { n: h.nombre }) })) })));
   const no = rs.find((x) => !x.r.permitir);
-  return no ? { permitir: false, motivo: `Bloqueado por el hook ${no.h.nombre}: ${no.r.motivo ?? ""}`.trim() } : { permitir: true };
+  return no ? { permitir: false, motivo: t("x.hook.por", { n: no.h.nombre, x: no.r.motivo ?? "" }).trim() } : { permitir: true };
 }
 
 /** hooks.PreToolUse del SDK para un agente Claude: un callback en el host con la protección implícita y sus scripts (desde la foto). */
@@ -249,12 +247,12 @@ export async function argsHooksCodex(_cwd: string, a: Agente): Promise<string[]>
   if (!a.dir) return [];
   const f = await fotoHooks(a), barra = (r: string) => aBarras(r), runner = barra(await escribirRunner());
   const cmd = (...x: string[]) => {
-    if (!x.every((s) => SEGURO.test(s))) throw new Error(`La carpeta temporal (${tmpdir()}) tiene espacios, comillas o %: Codex no puede correr los hooks desde ahí. Pon ${varTemp()} en una ruta sin espacios.`);
+    if (!x.every((s) => SEGURO.test(s))) throw new Error(t("x.tmp", { d: tmpdir(), v: varTemp() }));
     return `node ${x.join(" ")}`;
   };
   const grupo = (matcher: string, c: string) => `{matcher='^(?:${matcher})$',hooks=[{type='command',command='${c}',timeout=30}]}`;
   const grupos = f.error ? [grupo(".*", cmd(runner, "--roto"))] : [grupo(".*", cmd(runner)), ...f.hooks.filter((h) => h.formato === "codex").map((h) => {
-    if (!SEGURO.test(h.herramientas)) throw new Error(`Hook ${h.nombre}: herramientas con caracteres no permitidos para Codex`);
+    if (!SEGURO.test(h.herramientas)) throw new Error(t("x.hook.herr", { n: h.nombre }));
     return grupo(h.herramientas, cmd(runner, barra(join(f.dir, h.archivo))));
   })];
   return ["--dangerously-bypass-hook-trust", "-c", citar(`hooks.PreToolUse=[${grupos.join(",")}]`)];

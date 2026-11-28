@@ -45,11 +45,13 @@
   const enviar = (m) => window.postMessage(m, "*");
   const ev = (e) => enviar({ t: "evento", e: { ts: Date.now(), ...e } });
   const base = { hilo: "2026-11-25T20-00-00-000Z.jsonl", agentes: ["claude", "codex", "revisor"], orquestador: "claude",
-    prefs: { modelo: "opus", esfuerzo: "low", permisos: "auto" }, codex: ["gpt-6-sol", "gpt-6.1-terra"],
+    prefs: { modelo: "opus", esfuerzo: "low", permisos: "auto" }, codex: [{ slug: "gpt-6-sol", nombre: "Sol", niveles: ["low", "medium", "high"] }, { slug: "gpt-6.1-terra", nombre: "Terra", niveles: ["low", "medium", "high", "xhigh"] }],
     modelos: [{ value: "default", displayName: "Default" }, { value: "opus", displayName: "Opus 5.5", supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"] }, { value: "haiku", displayName: "Haiku" }] };
   window.acquireVsCodeApi = () => ({ postMessage(m) {
     console.log("al host:", m);
-    if (m.t === "listo") { enviar({ t: "estado", ...base, trabajando: false }); if (!location.search.includes("vacio")) setTimeout(guion, 300); }
+    if (m.t === "listo") { const lang = new URLSearchParams(location.search).get("lang"); if (lang) enviar({ t: "idioma", idioma: lang });  // demo.html?lang=en
+      if (location.search.includes("cuentas")) enviar({ t: "cuentas", cuentas: { claude: { modo: "suscripcion", ok: true, texto: "Claude Code" }, codex: { modo: "apikey", ok: false, texto: "—" } } });  // ?cuentas: selector de idioma
+      enviar({ t: "estado", ...base, trabajando: false }); if (!location.search.includes("vacio")) setTimeout(guion, 300); }
     if (m.t === "historial") enviar({ t: "hilos", lista: [{ archivo: "2026-11-25T20-00-00-000Z.jsonl", titulo: "Validar email del formulario", ts: Date.now() - 7200000 }, { archivo: "2026-11-24T18-12-00-000Z.jsonl", ts: Date.now() - 90000000 }] });
     if (m.t === "listarBeats") enviar({ t: "beats", lista: beats });
     if (m.t === "crear") setTimeout(() => enviar({ t: "crearError", texto: "Demo: aquí el motor crearía el agente." }), 200);
@@ -86,7 +88,7 @@
     enviar({ t: "beat", r: beats[2].ultimo });
     if (/agentes|nuevo/.test(location.search)) enviar({ t: "verAgentes" });
     if (location.search.includes("nuevo")) setTimeout(() => {
-      document.getElementById("bNuevoAgente").click();
+      document.querySelector("[data-a=nuevoSuelto]").click();
       const f = document.querySelector(".nuevo-agente");
       f.nombre.value = "seo"; f.tipo.value = "diario"; f.tarea.value = "Revisa las páginas nuevas y deja una lista de arreglos.";
       f.dispatchEvent(new Event("input", { bubbles: true }));

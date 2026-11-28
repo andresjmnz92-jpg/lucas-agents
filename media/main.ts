@@ -6,6 +6,7 @@ import type { Evento } from "../src/hilo";
 import type { InfoAgenteBeat, ResultadoBeat, Frecuencia } from "../src/beats-tipos";
 import { frecuencia, enCuanto, ICONO_ESTADO, validarNombre } from "./beats";
 import { crearPopups, menciones } from "./popup";
+import { t, t as tr, ponerIdioma, type Clave } from "./i18n";
 import { pintarSquads, formularioEquipo, contador, extrasHtml, clicExtra, type Equipo, type Reporte, type AgenteLucas, type Extras } from "./equipos";
 
 declare function acquireVsCodeApi(): { postMessage(m: unknown): void };
@@ -26,32 +27,36 @@ const ICONO = {
   agentes: `<svg viewBox="0 0 16 16" width="16" height="16"><path d="M5 1h2v2H5zM2 3h8v1H3v5h4v1H2zm2 2h1v1H4zm3 0h1v1H7zM3 11h1v2H3zm3 0h1v2H6z"/><path d="M11.5 7a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zm0 1a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM11 9h1v1.6l1 .7-.5.8-1.5-1z"/></svg>`,
   parar: `<svg viewBox="0 0 16 16" width="12" height="12"><rect x="3" y="3" width="10" height="10"/></svg>`,
 };
-const SUGERENCIAS = ["Explícame cómo está organizado este proyecto", "Busca bugs en los últimos cambios", "@codex escribe pruebas para lo que cambié"];
-const TIPS = ["Escribe @codex para hablarle directo a Codex.", "Usa # para adjuntar un archivo: #src/app.ts",
-  "Arrastra archivos con Shift presionado para soltarlos aquí.", "Clic en el título para renombrar la conversación.", "/historial te muestra las conversaciones viejas."];
+const SUGERENCIAS: Clave[] = ["sug.1", "sug.2", "sug.3"];
+const TIPS: Clave[] = ["tip.1", "tip.2", "tip.3", "tip.4", "tip.5"];
 
 document.body.innerHTML = `
-<header>${robot(1)}${wordmark(2)}<span id="titulo" title="Clic para renombrar">Conversación nueva</span>
-<button class="icono" id="bAgentes" title="Squads" aria-pressed="false">${ICONO.agentes}</button><button class="icono" id="bHist" title="Historial">${ICONO.hist}</button><button class="icono" id="bNuevo" title="Conversación nueva">${ICONO.nuevo}</button><button class="icono" id="bRemoto" title="Acceso desde el celular">${ICONO.movil}</button><button class="icono" id="bCfg" title="Cuentas">${ICONO.cfg}</button></header>
+<header>${robot(1)}${wordmark(2)}<span id="titulo" data-tt="titulo.renombrar" data-t="hdr.nueva"></span>
+<button class="icono" id="bAgentes" data-tt="hdr.squads" aria-pressed="false">${ICONO.agentes}</button><button class="icono" id="bHist" data-tt="hdr.historial">${ICONO.hist}</button><button class="icono" id="bNuevo" data-tt="hdr.nueva">${ICONO.nuevo}</button><button class="icono" id="bRemoto" data-tt="hdr.remoto">${ICONO.movil}</button><button class="icono" id="bCfg" data-tt="hdr.cuentas">${ICONO.cfg}</button></header>
 <div id="cuentas" hidden></div>
-<div id="aviso" hidden>Tu orquestador es de la plantilla vieja (solo lectura). La nueva le deja editar; el selector de permisos sigue mandando.
-<div class="botones"><button class="primario" data-a="actualizarPlantilla">Actualizar a la plantilla nueva</button><button>Cerrar</button></div></div>
+<div id="aviso" hidden><span data-t="aviso.plantilla"></span>
+<div class="botones"><button class="primario" data-a="actualizarPlantilla" data-t="aviso.actualizar"></button><button data-t="cerrar"></button></div></div>
 <div id="lista" hidden></div>
 <section id="agentes" hidden></section>
 <main id="hilo"></main>
-<button id="bAbajo" title="Ir al final" hidden>↓</button>
-<div id="soltar" hidden>Mantén Shift para soltar aquí</div>
-<footer><ul id="sugerencias" hidden></ul><div id="menuMas" hidden><button data-a="adjuntarArchivo">Adjuntar archivo</button><button data-a="adjuntarSeleccion">Adjuntar selección</button><button data-a="pegar">Pegar imagen</button><input type="file" id="archivo" accept="image/*" multiple hidden></div>
-<div class="caja"><div id="miniaturas"></div><textarea id="caja" rows="1" placeholder="Escríbele a Lucas… (@agente, /comando)"></textarea>
-<div class="fila"><button class="icono" id="bMas" title="Adjuntar">+</button><button class="icono" id="bSlash" title="Comandos">/</button>
-<span class="grupo" title="Claude">${avatar("claude")}<select id="sEleccion" class="chip" title="Elección de modelo por tarea">
-<option value="lucas">Lucas decide</option><option value="preguntar">Preguntarme</option><option value="fijo">Fijo</option></select><select id="sModelo" class="chip" title="Modelo del orquestador"></select><select id="sEsfuerzo" class="chip" title="Esfuerzo"></select>
-<select id="sPermisos" class="chip" title="Permisos de los agentes Claude">
-<option value="default">⚡ Preguntar</option><option value="acceptEdits">⚡ Aceptar ediciones</option><option value="auto">⚡ Auto</option><option value="bypassPermissions">⚠ Sin preguntar</option></select></span>
-<span class="grupo" id="chipsCodex" title="Codex (GPT)" hidden>${avatar("codex")}<select id="sCodexModelo" class="chip" title="Modelo de Codex"></select><select id="sCodexEsfuerzo" class="chip" title="Razonamiento de Codex"></select>
-<select id="sCodexSandbox" class="chip" title="Sandbox de Codex (codex exec -s)"><option value="read-only">Solo leer</option><option value="workspace-write">Escribir en el proyecto</option><option value="danger-full-access">⚠ Acceso total</option></select></span>
-<button id="bEnviar" title="Enviar">${ICONO.enviar}</button></div></div></footer>`;
+<button id="bAbajo" data-tt="abajo" hidden>↓</button>
+<div id="soltar" data-t="soltar" hidden></div>
+<footer><ul id="sugerencias" hidden></ul><div id="menuMas" hidden><button data-a="adjuntarArchivo" data-t="mas.archivo"></button><button data-a="adjuntarSeleccion" data-t="mas.seleccion"></button><button data-a="pegar" data-t="mas.pegar"></button><input type="file" id="archivo" accept="image/*" multiple hidden></div>
+<div class="caja"><div id="miniaturas"></div><textarea id="caja" rows="1"></textarea>
+<div class="fila"><button class="icono" id="bMas" data-tt="adjuntar">+</button><button class="icono" id="bSlash" data-tt="comandos">/</button>
+<span class="grupo" title="Claude">${avatar("claude")}<select id="sEleccion" class="chip" data-tt="sel.eleccion">
+<option value="lucas" data-t="sel.lucas"></option><option value="preguntar" data-t="sel.preguntar"></option><option value="fijo" data-t="sel.fijo"></option></select><select id="sModelo" class="chip" data-tt="sel.modelo"></select><select id="sEsfuerzo" class="chip" data-tt="sel.esfuerzo"></select>
+<select id="sPermisos" class="chip" data-tt="sel.permisos">
+<option value="default" data-t="perm.default"></option><option value="acceptEdits" data-t="perm.acceptEdits"></option><option value="auto" data-t="perm.auto"></option><option value="bypassPermissions" data-t="perm.bypass"></option></select></span>
+<span class="grupo" id="chipsCodex" title="Codex (GPT)" hidden>${avatar("codex")}<select id="sCodexModelo" class="chip" data-tt="codex.modelo"></select><select id="sCodexEsfuerzo" class="chip" data-tt="codex.esfuerzo"></select>
+<select id="sCodexSandbox" class="chip" data-tt="codex.sandbox"><option value="read-only" data-t="sb.leer"></option><option value="workspace-write" data-t="sb.escribir"></option><option value="danger-full-access" data-t="sb.total"></option></select></span>
+<button id="bEnviar">${ICONO.enviar}</button></div></div></footer>`;
 const $ = (id: string) => document.getElementById(id)!;
+function traducir() {
+  document.querySelectorAll<HTMLElement>("[data-t]").forEach((e) => (e.textContent = t(e.dataset.t as Clave)));
+  document.querySelectorAll<HTMLElement>("[data-tt]").forEach((e) => (e.title = t(e.dataset.tt as Clave)));
+}
+traducir();
 const popups = crearPopups(post);  // después de pintar el body: si no, el innerHTML de arriba la borra
 const hilo = $("hilo"), caja = $("caja") as HTMLTextAreaElement, bEnviar = $("bEnviar") as HTMLButtonElement, lista = $("lista"),
   sug = $("sugerencias"), minis = $("miniaturas"), titulo = $("titulo"), bAbajo = $("bAbajo");
@@ -62,15 +67,15 @@ let imagenes: { tipo: string; datos: string; url: string }[] = [];
 const vivo = new Map<string, { el: HTMLElement; texto: string }>();
 
 // ---------- estado vacío ----------
-function vacio(texto = `¡Hola! Soy Lucas. Escríbele a ${escapar(orquestador)}, o usa @ para hablarle a otro agente.`) {
+function vacio(texto = escapar(t("vacio.hola", { n: orquestador }))) {
   hilo.innerHTML = `<div class="vacio">${robot(6, "parpadea")}${wordmark(4)}<p>${texto}</p>
-    <div class="ideas">${SUGERENCIAS.map((s) => `<button class="idea">${escapar(s)}</button>`).join("")}</div>
-    <p class="tip"></p><p class="tip">Para soltar archivos aquí, arrástralos con Shift presionado.</p></div>`;
+    <div class="ideas">${SUGERENCIAS.map((s) => `<button class="idea">${escapar(t(s))}</button>`).join("")}</div>
+    <p class="tip"></p><p class="tip">${t("vacio.shift")}</p></div>`;
   hilo.querySelectorAll<HTMLButtonElement>(".idea").forEach((b) => b.addEventListener("click", () => { caja.value = b.textContent!; crecer(); caja.focus(); }));
   ponerTip();
 }
 let nTip = Math.floor(Math.random() * TIPS.length);
-function ponerTip() { const t = hilo.querySelector(".tip"); if (t) t.textContent = `Tip: ${TIPS[nTip++ % TIPS.length]}`; }
+function ponerTip() { const t = hilo.querySelector(".tip"); if (t) t.textContent = tr("tip", { x: tr(TIPS[nTip++ % TIPS.length]) }); }
 setInterval(ponerTip, 8000);
 
 // ---------- scroll: solo arrastra si estás abajo ----------
@@ -85,8 +90,8 @@ bAbajo.addEventListener("click", () => { pegado = true; abajo(); bAbajo.hidden =
 // ---------- pintar eventos ----------
 const pensando = h("div", "pensando");
 function ponerPensando(v: boolean) {
-  if (v) { pensando.innerHTML = `${avatar(orquestador, "anima")}<span>Lucas está pensando…</span>`; hilo.append(pensando); abajo(); }
-  else if (pensando.isConnected) { pensando.innerHTML = `${avatar(orquestador)}<span>Listo.</span>`; setTimeout(() => !trabajando && pensando.remove(), 1500); }
+  if (v) { pensando.innerHTML = `${avatar(orquestador, "anima")}<span>${t("pensando")}</span>`; hilo.append(pensando); abajo(); }
+  else if (pensando.isConnected) { pensando.innerHTML = `${avatar(orquestador)}<span>${t("listo")}</span>`; setTimeout(() => !trabajando && pensando.remove(), 1500); }
 }
 function agregar(el: HTMLElement) {
   hilo.querySelector(".vacio")?.remove();
@@ -99,7 +104,7 @@ function burbuja(de: string) {
 function conCopiar(el: HTMLElement, md: string) {
   el.innerHTML = markdown(md);
   menciones(el, agentes);
-  el.querySelectorAll("pre").forEach((pre) => pre.prepend(h("button", "copiar", "Copiar")));
+  el.querySelectorAll("pre").forEach((pre) => pre.prepend(h("button", "copiar", t("copiar"))));
 }
 
 // Herramientas seguidas de un mismo agente: una sola fila plegada.
@@ -107,7 +112,7 @@ function resumen(g: HTMLElement) {
   const n = g.querySelector(".items")!.childElementCount, abierto = !g.querySelector<HTMLElement>(".items")!.hidden;
   g.querySelector(".resumen")!.innerHTML = g.classList.contains("activo")
     ? `${avatar(g.dataset.de!, "anima")}<span>${escapar(g.dataset.ultima!)}…</span>`
-    : `<span class="flechita">${abierto ? "▾" : "▸"}</span><span>Usó ${n} herramienta${n === 1 ? "" : "s"}</span>`;
+    : `<span class="flechita">${abierto ? "▾" : "▸"}</span><span>${t(n === 1 ? "uso.1" : "uso.n", { n })}</span>`;
 }
 function cerrarGrupos() {
   hilo.querySelectorAll<HTMLElement>(".herrs.activo").forEach((g) => { g.classList.remove("activo"); resumen(g); });
@@ -133,7 +138,7 @@ function herramienta(e: Extract<Evento, { t: "herramienta" }>) {
 function pintar(e: Evento) {
   if (e.t === "herramienta") return herramienta(e);
   cerrarGrupos();
-  if (e.t === "titulo") { titulo.textContent = e.texto; return; }
+  if (e.t === "titulo") { titulo.removeAttribute("data-t"); titulo.textContent = e.texto; return; }
   if (e.t === "delta") {
     let v = vivo.get(e.de);
     if (!v) { v = { el: burbuja(e.de), texto: "" }; vivo.set(e.de, v); }
@@ -152,30 +157,30 @@ function pintar(e: Evento) {
   } else if (e.t === "modelo") { auto = e.modelo; pintarPrefs();
   } else if (e.t === "permiso" && e.opciones) {  // "Preguntarme": qué modelo usa el agente al que Lucas delega
     const nombre = (v: string) => e.opciones!.find((o) => o.value === v)?.nombre ?? v;
-    const card = agregar(h("div", "tarjeta permiso", `<div class="quien">Lucas quiere usar <b>${escapar(nombre(e.propuesto!))}</b> para <span class="detalle"></span></div>
-      <div class="botones"><button class="primario" data-usar="propuesto">Usar ${escapar(nombre(e.propuesto!))}</button>
-      <select class="chip">${e.opciones.filter((o) => o.value !== e.propuesto).map((o) => `<option value="${escapar(o.value)}">${escapar(o.nombre)}</option>`).join("")}</select><button data-usar="otro">Usar</button></div>`));
+    const card = agregar(h("div", "tarjeta permiso", `<div class="quien">${t("modelo.quiere", { m: escapar(nombre(e.propuesto!)) })} <span class="detalle"></span></div>
+      <div class="botones"><button class="primario" data-usar="propuesto">${escapar(t("modelo.usar", { m: nombre(e.propuesto!) }))}</button>
+      <select class="chip">${e.opciones.filter((o) => o.value !== e.propuesto).map((o) => `<option value="${escapar(o.value)}">${escapar(o.nombre)}</option>`).join("")}</select><button data-usar="otro">${t("usar")}</button></div>`));
     card.querySelector(".detalle")!.textContent = e.detalle; card.dataset.id = e.id;
     card.querySelectorAll<HTMLButtonElement>("button").forEach((b) => b.addEventListener("click", () => {
       const valor = b.dataset.usar === "otro" ? card.querySelector("select")!.value : e.propuesto!;
       post({ t: "permiso", id: e.id, ok: true, valor });
-      card.querySelector(".botones")!.textContent = `Usando ${nombre(valor)}`;
+      card.querySelector(".botones")!.textContent = t("modelo.usando", { m: nombre(valor) });
     }, { once: true }));
   } else if (e.t === "permiso") {
-    const card = agregar(h("div", "tarjeta permiso", `<div class="quien">${quien(e.de)} quiere usar <code>${escapar(e.herramienta)}</code></div>
-      <div class="detalle"></div><div class="botones"><button class="primario" data-ok="1">Permitir</button><button data-ok="0">Denegar</button></div>`));
+    const card = agregar(h("div", "tarjeta permiso", `<div class="quien">${quien(e.de)} ${t("permiso.quiere")} <code>${escapar(e.herramienta)}</code></div>
+      <div class="detalle"></div><div class="botones"><button class="primario" data-ok="1">${t("permitir")}</button><button data-ok="0">${t("denegar")}</button></div>`));
     card.querySelector(".detalle")!.textContent = etiqueta(e.herramienta, e.detalle)[0]; card.dataset.id = e.id;
     card.querySelector<HTMLElement>(".detalle")!.title = e.detalle;
     if (COMPLETO.has(e.herramienta)) card.querySelector(".detalle")!.classList.add("completo");  // diff o código: se ve entero
     card.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
       const ok = b.dataset.ok === "1";
       post({ t: "permiso", id: e.id, ok });
-      card.querySelector(".botones")!.innerHTML = ok ? "Permitido" : "Denegado";
+      card.querySelector(".botones")!.innerHTML = t(ok ? "permitido" : "denegado");
     }, { once: true }));
   } else if (e.t === "cambios") {
-    const card = agregar(h("div", "tarjeta cambios", "<b>Archivos cambiados</b>"));
+    const card = agregar(h("div", "tarjeta cambios", `<b>${t("cambios")}</b>`));
     for (const f of e.archivos) {
-      const fila = h("div", "fila", `<code></code><span class="esp"></span><button data-a="diff">Ver diff</button><button data-a="aceptar">Aceptar</button><button data-a="rechazar">Rechazar</button>`);
+      const fila = h("div", "fila", `<code></code><span class="esp"></span><button data-a="diff">${t("ver.diff")}</button><button data-a="aceptar">${t("aceptar")}</button><button data-a="rechazar">${t("rechazar")}</button>`);
       fila.querySelector("code")!.textContent = f;
       fila.addEventListener("click", (ev) => {
         const a = (ev.target as HTMLElement).dataset.a;
@@ -195,7 +200,7 @@ hilo.addEventListener("click", (ev) => {
   const t = ev.target as HTMLElement;
   if (t.classList.contains("copiar")) {
     void navigator.clipboard.writeText(t.parentElement!.querySelector("code")?.textContent ?? "");
-    t.textContent = "Copiado"; setTimeout(() => (t.textContent = "Copiar"), 1200);
+    t.textContent = tr("copiado"); setTimeout(() => (t.textContent = tr("copiar")), 1200);
   } else if (t.closest(".resumen")) {
     const g = t.closest<HTMLElement>(".herrs")!, items = g.querySelector<HTMLElement>(".items")!;
     items.hidden = !items.hidden; resumen(g);
@@ -235,15 +240,15 @@ const opciones = (s: HTMLSelectElement, lista: [string, string][], valor = "") =
 function pintarPrefs() {
   const lm = modelos.length ? modelos : MODELOS_FIJOS;
   sel("sEleccion").value = prefs.eleccion ?? "lucas";
-  opciones(sel("sModelo"), [["", sel("sEleccion").value !== "lucas" ? "Por defecto" : auto ? `Auto → ${auto}` : "Auto"], ...lm.filter((m) => m.value !== "default").map((m): [string, string] => [m.value, m.displayName])], prefs.modelo);
+  opciones(sel("sModelo"), [["", sel("sEleccion").value !== "lucas" ? t("por.defecto") : auto ? `${t("auto")} → ${auto}` : t("auto")], ...lm.filter((m) => m.value !== "default").map((m): [string, string] => [m.value, m.displayName])], prefs.modelo);
   const niveles = lm.find((m) => m.value === prefs.modelo)?.supportedEffortLevels ?? ["low", "medium", "high", "xhigh", "max"];
-  const NOMBRE: Record<string, string> = { minimal: "Mínimo", low: "Bajo", medium: "Medio", high: "Alto", xhigh: "Muy alto", max: "Máximo", ultra: "Ultra" };
-  opciones(sel("sEsfuerzo"), [["", "Esfuerzo: normal"], ...niveles.map((n): [string, string] => [n, `Esfuerzo: ${NOMBRE[n] ?? n}`])], prefs.esfuerzo);
+  const NOMBRE = (n: string) => ["minimal", "low", "medium", "high", "xhigh", "max", "ultra"].includes(n) ? t(`nivel.${n}` as Clave) : n;
+  opciones(sel("sEsfuerzo"), [["", t("esf.normal")], ...niveles.map((n): [string, string] => [n, t("esf", { x: NOMBRE(n) })])], prefs.esfuerzo);
   sel("sPermisos").value = prefs.permisos ?? "default";
   if (codexModelos) {
-    opciones(sel("sCodexModelo"), [["", "GPT: por defecto"], ...codexModelos.map((m): [string, string] => [m.slug, `GPT: ${m.nombre}`])], prefs.codexModelo);
+    opciones(sel("sCodexModelo"), [["", t("gpt.defecto")], ...codexModelos.map((m): [string, string] => [m.slug, `GPT: ${m.nombre}`])], prefs.codexModelo);
     const nc = codexModelos.find((m) => m.slug === prefs.codexModelo)?.niveles ?? [...new Set(codexModelos.flatMap((m) => m.niveles))];
-    opciones(sel("sCodexEsfuerzo"), [["", "Razonamiento: normal"], ...nc.map((n): [string, string] => [n, `Razonamiento: ${NOMBRE[n] ?? n}`])], prefs.codexEsfuerzo);
+    opciones(sel("sCodexEsfuerzo"), [["", t("razon.normal")], ...nc.map((n): [string, string] => [n, t("razon", { x: NOMBRE(n) })])], prefs.codexEsfuerzo);
     sel("sCodexSandbox").value = prefs.codexSandbox ?? "workspace-write";
   }
   $("chipsCodex").hidden = !codexModelos;
@@ -267,7 +272,7 @@ for (const [id, k] of CAMPOS) sel(id).addEventListener("change", () => {
 function ponerTrabajando(v: boolean) {
   if (v && trabajando && bEnviar.classList.contains("parando")) return;  // sigue parando: no vuelve a mostrar Parar
   if (v !== trabajando) ponerPensando(v);
-  trabajando = v; bEnviar.innerHTML = v ? ICONO.parar : ICONO.enviar; bEnviar.title = v ? "Parar" : "Enviar";
+  trabajando = v; bEnviar.innerHTML = v ? ICONO.parar : ICONO.enviar; bEnviar.title = t(v ? "parar" : "enviar");
   bEnviar.classList.toggle("parar", v); bEnviar.classList.remove("parando"); bEnviar.disabled = false;
   if (!v) cerrarGrupos();
 }
@@ -275,23 +280,24 @@ window.addEventListener("message", ({ data: m }) => {
   if (popups.recibir(m)) return;
   if (m.t === "evento") pintar(m.e);
   if (m.t === "permisoCerrado")  // el turno se paró: la tarjeta (chat o pop-up) ya no espera respuesta
-    document.querySelectorAll<HTMLElement>(`.tarjeta.permiso[data-id="${CSS.escape(m.id)}"] .botones`).forEach((b) => (b.textContent = "Cancelado: se paró el turno"));
+    document.querySelectorAll<HTMLElement>(`.tarjeta.permiso[data-id="${CSS.escape(m.id)}"] .botones`).forEach((b) => (b.textContent = t("cancelado")));
   if (m.t === "estado") {
     agentes = m.agentes; orquestador = m.orquestador; prefs = m.prefs ?? {}; modelos = m.modelos ?? []; comandosClaude = m.comandos ?? [];
     codexModelos = m.codex; pintarPrefs(); ponerTrabajando(m.trabajando);
-    caja.placeholder = `Escríbele a ${orquestador}… (@agente, /comando)`;
+    caja.placeholder = t("caja.ph", { n: orquestador });
     if (!hilo.childElementCount) vacio();
     if (m.plantillaVieja) $("aviso").hidden = false;
   }
-  if (m.t === "reset") { vivo.clear(); pensando.remove(); titulo.textContent = "Conversación nueva";
+  if (m.t === "reset") { vivo.clear(); pensando.remove(); titulo.dataset.t = "hdr.nueva"; titulo.textContent = t("hdr.nueva");
     if (m.eventos.length) { hilo.innerHTML = ""; m.eventos.forEach(pintar); } else vacio(); }
   if (m.t === "insertar") { caja.setRangeText(m.texto, caja.selectionStart, caja.selectionEnd, "end"); crecer(); caja.focus(); }
   if (m.t === "imagen") { imagenes.push({ tipo: m.tipo, datos: m.datos, url: `data:${m.tipo};base64,${m.datos}` }); pintarMiniaturas(); }
-  if (m.t === "sinCarpeta") { vacio("Abre una carpeta para empezar."); caja.disabled = true; }
+  if (m.t === "sinCarpeta") { vacio(t("vacio.carpeta")); caja.disabled = true; }
   if (m.t === "cuentas") { estadoCuentas = m.cuentas; pintarCuentas(m.cuentas); }
-  if (m.t === "diffTexto") conCopiar(agregar(h("div", "tarjeta md")), `**${m.archivo}**\n\n\`\`\`diff\n${m.texto || "(sin diferencias)"}\n\`\`\``);
+  if (m.t === "idioma") { aplicarIdioma(m.idioma); if (!cuentas.hidden) post({ t: "configurar" }); }
+  if (m.t === "diffTexto") conCopiar(agregar(h("div", "tarjeta md")), `**${m.archivo}**\n\n\`\`\`diff\n${m.texto || t("sin.diff")}\n\`\`\``);
   if (m.t === "hilos") {
-    lista.innerHTML = m.lista.length ? "" : "<p>Todavía no hay conversaciones.</p>";
+    lista.innerHTML = m.lista.length ? "" : `<p>${t("sin.hilos")}</p>`;
     for (const x of m.lista as { archivo: string; titulo?: string; ts: number }[]) {
       const b = h("button", "hilo-item", `<span></span><span class="cuando"></span>`);
       b.firstElementChild!.textContent = x.titulo ?? x.archivo.replace(/\.jsonl$/, "");
@@ -305,26 +311,29 @@ window.addEventListener("message", ({ data: m }) => {
 function haceCuanto(ts: number) {
   if (!ts) return "";
   const min = Math.round((Date.now() - ts) / 60000);
-  return min < 1 ? "ahora" : min < 60 ? `hace ${min} min` : min < 1440 ? `hace ${Math.round(min / 60)} h` : `hace ${Math.round(min / 1440)} d`;
+  return min < 1 ? t("ahora") : min < 60 ? t("hace.min", { n: min }) : min < 1440 ? t("hace.h", { n: Math.round(min / 60) }) : t("hace.d", { n: Math.round(min / 1440) });
 }
 
 // ---------- cuentas (API key o suscripción, por motor) ----------
 const cuentas = $("cuentas");
-const AVISO_CLAUDE = "Usa tu Claude Code instalado con tu propio login. Anthropic pide API key para apps de terceros; esta opción puede dejar de funcionar si cambian sus reglas.";
+let idiomaActual = "es", ultimasCuentas: Record<string, { modo: string; ok: boolean; texto: string }> | undefined;
 function pintarCuentas(c: Record<string, { modo: string; ok: boolean; texto: string }>) {
-  cuentas.innerHTML = "";
+  ultimasCuentas = c;
+  cuentas.innerHTML = `<label class="idioma">${t("idioma")} <select class="chip"><option value="es">Español</option><option value="en">English</option><option value="pt">Português</option></select></label>`;
+  const si = cuentas.querySelector("select")!; si.value = idiomaActual;
+  si.addEventListener("change", () => { aplicarIdioma(si.value); post({ t: "idioma", idioma: si.value }); });
   for (const [motor, nombre] of [["claude", "Claude"], ["codex", "Codex"]]) {
     const { modo, ok, texto } = c[motor];
-    const b = h("div", "cuenta", `<div><b>${nombre}</b> <span class="${ok ? "ok" : "falta"}">${ok ? "✔ listo" : "✗ falta"}</span>
+    const b = h("div", "cuenta", `<div><b>${nombre}</b> <span class="${ok ? "ok" : "falta"}">${t(ok ? "cuenta.listo" : "cuenta.falta")}</span>
       <span class="modo"></span></div><div class="texto"></div>
-      <div class="botones"><button data-a="apikey">Usar API key</button><button data-a="suscripcion">Usar mi suscripción</button><button data-a="borrar">Borrar key</button></div>
-      ${motor === "claude" ? `<p class="aviso">${escapar(AVISO_CLAUDE)}</p>` : ""}`);
-    b.querySelector(".modo")!.textContent = `(${modo === "apikey" ? "API key" : "suscripción"})`;
+      <div class="botones"><button data-a="apikey">${t("cuenta.apikey")}</button><button data-a="suscripcion">${t("cuenta.suscripcion")}</button><button data-a="borrar">${t("cuenta.borrar")}</button></div>
+      ${motor === "claude" ? `<p class="aviso">${escapar(t("aviso.claude"))}</p>` : ""}`);
+    b.querySelector(".modo")!.textContent = `(${t(modo === "apikey" ? "modo.apikey" : "modo.suscripcion")})`;
     b.querySelector(".texto")!.textContent = texto;
     b.querySelectorAll("button").forEach((x) => x.addEventListener("click", () => post({ t: "cuenta", motor, accion: x.dataset.a })));
     cuentas.append(b);
   }
-  const cerrar = h("button", "", "Cerrar"); cerrar.addEventListener("click", () => (cuentas.hidden = true));
+  const cerrar = h("button", "", t("cerrar")); cerrar.addEventListener("click", () => (cuentas.hidden = true));
   cuentas.append(cerrar);
   cuentas.hidden = false;
 }
@@ -372,7 +381,7 @@ function enviar() {
   else if (cmd === "/nuevo" || cmd === "/historial") post({ t: cmd.slice(1) });
   else if (/^\/\S/.test(cmd) && !conocido(cmd)) {  // un /x que no existe no gasta un turno: se avisa con los parecidos y el texto se queda
     const q = cmd.slice(1, 4).toLowerCase(), cerca = [...COMANDOS.map((c) => c.texto.trim()), ...comandosClaude.map((c) => `/${c.nombre}`)].filter((c) => c.toLowerCase().includes(q)).slice(0, 5);
-    return pintar({ t: "error", de: "Lucas", texto: `Comando desconocido: ${cmd}.${cerca.length ? ` ¿Quisiste decir ${cerca.join(", ")}?` : ""}`, ts: Date.now() });
+    return pintar({ t: "error", de: "Lucas", texto: `${t("cmd.desconocido", { c: cmd })}${cerca.length ? t("cmd.quisiste", { l: cerca.join(", ") }) : ""}`, ts: Date.now() });
   }
   else if (cmd === "/agente") post({ t: "agente", nombre: resto.join(" ").trim() });
   else if (cmd === "/renombrar") { if (resto.join(" ").trim()) post({ t: "renombrar", texto: resto.join(" ").trim() }); }
@@ -397,8 +406,8 @@ caja.addEventListener("keydown", (ev) => {
 /** Parar tarda unos segundos en cerrar el turno: el botón lo dice al instante. */
 function parar() {
   post({ t: "parar" });
-  bEnviar.classList.add("parando"); bEnviar.disabled = true; bEnviar.title = "Parando…"; bEnviar.textContent = "Parando…";
-  if (pensando.isConnected) pensando.querySelector("span")!.textContent = "Parando…";
+  bEnviar.classList.add("parando"); bEnviar.disabled = true; bEnviar.title = t("parando"); bEnviar.textContent = t("parando");
+  if (pensando.isConnected) pensando.querySelector("span")!.textContent = t("parando");
 }
 bEnviar.addEventListener("click", () => (trabajando ? parar() : enviar()));
 const menuMas = $("menuMas");
@@ -412,7 +421,7 @@ menuMas.addEventListener("click", async (ev) => {
         const tipo = item.types.find((t) => t.startsWith("image/"));
         if (tipo) agregarImagen(new File([await item.getType(tipo)], "pegada", { type: tipo }));
       }
-    } catch { pintar({ t: "error", de: "Lucas", texto: "No pude leer el portapapeles. Pega con Ctrl+V en la caja.", ts: Date.now() }); }
+    } catch { pintar({ t: "error", de: "Lucas", texto: t("err.portapapeles"), ts: Date.now() }); }
   } else if (a === "adjuntarArchivo" && web) archivo.click();
   else if (a) post({ t: a });
 });
@@ -434,8 +443,8 @@ $("bHist").addEventListener("click", () => (lista.hidden ? post({ t: "historial"
 const TIPOS_IMAGEN = ["image/png", "image/jpeg", "image/gif", "image/webp"], MAX_IMAGENES = 10, MAX_MB = 5;
 function agregarImagen(f: File) {
   if (!f.type.startsWith("image/")) return;
-  const no = !TIPOS_IMAGEN.includes(f.type) ? `${f.type} no se puede adjuntar (solo png, jpg, gif o webp).`
-    : f.size > MAX_MB * 1024 * 1024 ? `La imagen pasa de ${MAX_MB} MB.` : imagenes.length >= MAX_IMAGENES ? `Máximo ${MAX_IMAGENES} imágenes por mensaje.` : "";
+  const no = !TIPOS_IMAGEN.includes(f.type) ? t("img.tipo", { x: f.type })
+    : f.size > MAX_MB * 1024 * 1024 ? t("img.mb", { n: MAX_MB }) : imagenes.length >= MAX_IMAGENES ? t("img.max", { n: MAX_IMAGENES }) : "";
   if (no) return pintar({ t: "error", de: "Lucas", texto: no, ts: Date.now() });
   const r = new FileReader();
   r.onload = () => { const url = r.result as string;
@@ -445,7 +454,7 @@ function agregarImagen(f: File) {
 function pintarMiniaturas() {
   minis.innerHTML = "";
   imagenes.forEach((img, i) => {
-    const d = h("div", "mini", `<img alt=""><button title="Quitar" aria-label="Quitar">×</button>`);
+    const d = h("div", "mini", `<img alt=""><button title="${t("quitar")}" aria-label="${t("quitar")}">×</button>`);
     d.querySelector("img")!.src = img.url;
     d.querySelector("button")!.addEventListener("click", () => { imagenes.splice(i, 1); pintarMiniaturas(); });
     minis.append(d);
@@ -470,7 +479,7 @@ document.addEventListener("drop", (ev) => {
   const files = [...dt.files];
   files.forEach(agregarImagen);
   if (files.some((f) => !f.type.startsWith("image/")))
-    pintar({ t: "error", de: "Lucas", texto: "Desde fuera de VS Code solo puedo recibir imágenes. Para otros archivos, arrástralos desde el Explorador de VS Code (con Shift).", ts: Date.now() });
+    pintar({ t: "error", de: "Lucas", texto: t("solo.imagenes"), ts: Date.now() });
 });
 
 // ---------- Squads: Lucas, squads y agentes sueltos con beats ----------
@@ -487,25 +496,25 @@ function verAgentes(v: boolean) {
 $("bAgentes").addEventListener("click", () => verAgentes(panel.hidden));
 
 function ultimo(r?: ResultadoBeat) {
-  if (!r) return `<div class="ultimo nada">Todavía no ha corrido.</div>`;
-  return `<button class="ultimo ${r.estado}" data-hilo="${escapar(r.hilo)}" title="Abrir su hilo en el chat"><span class="cabeza">${ICONO_ESTADO[r.estado]}
-    ${r.estado === "corriendo" ? "corriendo" : escapar(haceCuanto(r.fin ?? r.inicio))}</span><span class="resumen-beat">${escapar(r.resumen)}</span></button>`;
+  if (!r) return `<div class="ultimo nada">${t("nunca.corrio")}</div>`;
+  return `<button class="ultimo ${r.estado}" data-hilo="${escapar(r.hilo)}" title="${t("abrir.hilo")}"><span class="cabeza">${ICONO_ESTADO[r.estado]}
+    ${r.estado === "corriendo" ? t("corriendo") : escapar(haceCuanto(r.fin ?? r.inicio))}</span><span class="resumen-beat">${escapar(r.resumen)}</span></button>`;
 }
 function pintarAgentes() {
   if (formAbierto) return;
-  if (beats === null) { panel.innerHTML = `<div class="vacio">${robot(4)}<p>Motor de beats no disponible.</p></div>`; return; }
-  if (!beats) { panel.innerHTML = `<p class="nota">Cargando squads…</p>`; return; }
+  if (beats === null) { panel.innerHTML = `<div class="vacio">${robot(4)}<p>${t("beats.no")}</p></div>`; return; }
+  if (!beats) { panel.innerHTML = `<p class="nota">${t("cargando")}</p>`; return; }
   const tarjetas = new Map<string, HTMLElement>();
   for (const a of beats) {
     const c = a.config, corriendo = a.ultimo?.estado === "corriendo";
-    const proximo = c.pausado ? "pausado" : a.proximo ? enCuanto(a.proximo) : c.frecuencia.tipo === "despues" ? `cuando termine ${c.frecuencia.de}` : "—";
+    const proximo = c.pausado ? t("pausado") : a.proximo ? enCuanto(a.proximo) : c.frecuencia.tipo === "despues" ? t("cuando.termine", { n: c.frecuencia.de }) : "—";
     const card = h("div", `agente-beat${c.pausado ? " pausado" : ""}${corriendo ? " corriendo" : ""}`, `
       <div class="quien">${avatar(a.nombre, corriendo ? "anima" : "")}<b>${escapar(a.nombre)}</b><span class="motor">${a.motor === "codex" ? "GPT" : "Claude"}${a.modelo ? ` · ${escapar(a.modelo)}` : ""}</span>
-        <span class="esp"></span><span class="hoy" title="Beats de hoy / máximo por día">${a.hoy}/${c.maxPorDia}</span></div>
-      <div class="cuando"><span>⏰ ${escapar(frecuencia(c.frecuencia))}</span><span>Próximo: ${escapar(proximo)}</span></div>
+        <span class="esp"></span><span class="hoy" title="${t("beats.hoy")}">${a.hoy}/${c.maxPorDia}</span></div>
+      <div class="cuando"><span>⏰ ${escapar(frecuencia(c.frecuencia))}</span><span>${escapar(t("proximo", { x: proximo }))}</span></div>
       ${ultimo(a.ultimo)}
-      <div class="botones"><button class="primario" data-a="correr"${corriendo ? " disabled" : ""}>▶ Correr ya</button>
-        <button data-a="pausar">${c.pausado ? "▶ Reanudar" : "⏸ Pausar"}</button><button data-a="editar">Editar</button><button data-a="despedir">Despedir</button></div>
+      <div class="botones"><button class="primario" data-a="correr"${corriendo ? " disabled" : ""}>${t("correr.ya")}</button>
+        <button data-a="pausar">${t(c.pausado ? "reanudar" : "pausar")}</button><button data-a="editar">${t("editar")}</button><button data-a="despedir">${t("despedir")}</button></div>
       ${extrasHtml(a.nombre, extrasAg[a.nombre])}`);
     card.dataset.nombre = a.nombre;
     card.addEventListener("click", (ev) => {
@@ -521,38 +530,41 @@ function pintarAgentes() {
     tarjetas.set(a.nombre, card);
   }
   pintarSquads(panel, { equipos, lucas, tarjetas, trabajando, cuentas: estadoCuentas, post, abrir: (n) => popups.abrir(n), nuevoSuelto: formulario,
-    nuevoSquad: () => { formAbierto = true;
-      formularioEquipo(panel, (modelos.length ? modelos : MODELOS_FIJOS).filter((m) => m.value !== "default").map((m): [string, string] => [m.value, m.displayName]),
-        post, () => { formAbierto = false; pintarAgentes(); }); } });
+    nuevoSquad: formSquad });
+}
+function formSquad() {
+  formAbierto = true;
+  formularioEquipo(panel, (modelos.length ? modelos : MODELOS_FIJOS).filter((m) => m.value !== "default").map((m): [string, string] => [m.value, m.displayName]),
+    post, () => { formAbierto = false; pintarAgentes(); });
 }
 setInterval(() => { if (!panel.hidden) pintarAgentes(); }, 30000);
 
 function formulario() {
   formAbierto = true;
   const nombres = [...new Set([...(beats ?? []).map((a) => a.nombre), ...agentes])];
-  panel.innerHTML = `<form class="nuevo-agente" novalidate><b>Nuevo agente suelto</b>
-    <p class="nota">Un agente con beat, sin squad. Corto: quién es, para qué está y qué entrega.</p>
-    <label>Nombre<input name="nombre" autocomplete="off" placeholder="seo"><span class="aviso-campo"></span></label>
-    <label>Rol<textarea name="rol" rows="3" placeholder="Eres el encargado de SEO del sitio y entregas una lista de arreglos."></textarea></label>
-    <div class="dos"><label>Motor<select name="motor"><option value="claude">Claude</option><option value="codex">GPT (Codex)</option></select></label>
-      <label>Modelo<select name="modelo"></select></label></div>
-    <label>Heartbeat (qué hace cada vez que despierta)<textarea name="tarea" rows="3" placeholder="Revisa las páginas nuevas y deja una lista de arreglos."></textarea></label>
-    <label>Alma (opcional, 2-3 líneas de personalidad)<textarea name="alma" rows="2" placeholder="Directo y curioso."></textarea></label>
-    <label>Cuándo se despierta<select name="tipo"><option value="manual">A mano</option><option value="cada">Cada N horas</option>
-      <option value="diario">Todos los días a las…</option><option value="despues"${nombres.length ? "" : " disabled"}>Después de otro agente</option></select></label>
-    <label data-si="cada">Cada cuántas horas<input name="horas" type="number" min="1" value="4"></label>
-    <label data-si="diario">Hora<input name="hora" type="time" value="09:00"></label>
-    <label data-si="despues">Después de<select name="de">${nombres.map((n) => `<option>${escapar(n)}</option>`).join("")}</select></label>
-    <label>Máximo de beats por día<input name="max" type="number" min="1" value="6"></label>
+  panel.innerHTML = `<form class="nuevo-agente" novalidate><b>${t("f.titulo")}</b>
+    <p class="nota">${t("f.nota")}</p>
+    <label>${t("f.nombre")}<input name="nombre" autocomplete="off" placeholder="seo"><span class="aviso-campo"></span></label>
+    <label>${t("f.rol")}<textarea name="rol" rows="3" placeholder="${t("f.rol.ph")}"></textarea></label>
+    <div class="dos"><label>${t("f.motor")}<select name="motor"><option value="claude">Claude</option><option value="codex">GPT (Codex)</option></select></label>
+      <label>${t("f.modelo")}<select name="modelo"></select></label></div>
+    <label>${t("f.heartbeat")}<textarea name="tarea" rows="3" placeholder="${t("f.heartbeat.ph")}"></textarea></label>
+    <label>${t("f.alma")}<textarea name="alma" rows="2" placeholder="${t("f.alma.ph")}"></textarea></label>
+    <label>${t("f.cuando")}<select name="tipo"><option value="manual">${t("f.manual")}</option><option value="cada">${t("f.cada")}</option>
+      <option value="diario">${t("f.diario")}</option><option value="despues"${nombres.length ? "" : " disabled"}>${t("f.despues")}</option></select></label>
+    <label data-si="cada">${t("f.horas")}<input name="horas" type="number" min="1" value="4"></label>
+    <label data-si="diario">${t("f.hora")}<input name="hora" type="time" value="09:00"></label>
+    <label data-si="despues">${t("f.de")}<select name="de">${nombres.map((n) => `<option>${escapar(n)}</option>`).join("")}</select></label>
+    <label>${t("f.max")}<input name="max" type="number" min="1" value="6"></label>
     <p class="error" id="errorCrear" hidden></p>
-    <div class="botones"><button class="primario" type="submit">Crear</button><button type="button" data-a="cancelar">Cancelar</button></div></form>`;
+    <div class="botones"><button class="primario" type="submit">${t("crear")}</button><button type="button" data-a="cancelar">${t("cancelar")}</button></div></form>`;
   const f = panel.querySelector("form")!, campo = <T extends HTMLElement>(n: string) => f.elements.namedItem(n) as unknown as T;
   const cortos = [contador(campo("rol"), 500), contador(campo("tarea"), 500), contador(campo("alma"), 300)];
   const modelosDe = () => {
     const lista: [string, string][] = campo<HTMLSelectElement>("motor").value === "codex"
       ? (codexModelos ?? []).map((m): [string, string] => [m.slug, m.nombre])
       : (modelos.length ? modelos : MODELOS_FIJOS).filter((m) => m.value !== "default").map((m): [string, string] => [m.value, m.displayName]);
-    opciones(campo("modelo"), [["", "Por defecto"], ...lista]);
+    opciones(campo("modelo"), [["", t("por.defecto")], ...lista]);
   };
   const revisar = () => {
     const nombre = campo<HTMLInputElement>("nombre").value.trim();
@@ -580,7 +592,7 @@ window.addEventListener("message", ({ data: m }) => {
   if (m.t === "equipos") { equipos = m.lista; lucas = m.lucas ?? []; extrasAg = m.extras ?? {}; pintarAgentes(); }
   if (m.t === "reporte") {  // el Manager informó: aviso en el chat que abre su hilo
     const r = m.r as Reporte, el = agregar(h("button", "aviso-beat reporte", `${avatar(r.de)}<span></span>`));
-    el.querySelector("span")!.textContent = `📋 ${r.equipo}: ${r.texto.split("\n")[0]}`;
+    el.querySelector("span")!.textContent = t("reporte", { e: r.equipo, x: r.texto.split("\n")[0] });
     el.addEventListener("click", () => popups.abrir(r.de));
   }
   if (m.t === "verAgentes") verAgentes(true);
@@ -590,11 +602,27 @@ window.addEventListener("message", ({ data: m }) => {
   if (m.t === "beat") {  // aviso en el chat (y en el celular) al terminar un beat
     const r = m.r as ResultadoBeat;
     const el = agregar(h("button", `aviso-beat ${r.estado}`, `${avatar(r.agente)}<span></span>`));
-    el.querySelector("span")!.textContent = `${ICONO_ESTADO[r.estado]} ${r.agente} ${r.estado === "saltado-tope" ? "llegó a su tope de hoy" : "terminó su beat"}: ${r.resumen.split("\n")[0]}`;
-    el.title = "Abrir su hilo";
+    el.querySelector("span")!.textContent = `${ICONO_ESTADO[r.estado]} ${r.agente} ${t(r.estado === "saltado-tope" ? "beat.tope" : "beat.termino")}: ${r.resumen.split("\n")[0]}`;
+    el.title = t("abrir.su.hilo");
     el.addEventListener("click", () => post({ t: "abrirHiloBeat", hilo: r.hilo }));
   }
 });
+
+/** Cambia el idioma sin recargar: textos fijos, chips, estado vacío, resúmenes de herramientas y paneles abiertos. */
+function aplicarIdioma(i: string) {
+  ponerIdioma(i); idiomaActual = i; document.documentElement.lang = i;
+  traducir(); pintarPrefs(); bEnviar.title = t(trabajando ? "parar" : "enviar");
+  if (!caja.disabled) { caja.placeholder = t("caja.ph", { n: orquestador }); if (hilo.querySelector(".vacio")) vacio(); }
+  hilo.querySelectorAll<HTMLElement>(".herrs").forEach(resumen);
+  if (formAbierto) {  // el formulario abierto se vuelve a pintar en el idioma nuevo, con lo que ya escribiste
+    const f = panel.querySelector("form")!, valores = [...f.elements].flatMap((e) => (e as HTMLInputElement).name ? [[(e as HTMLInputElement).name, (e as HTMLInputElement).value]] : []);
+    if (f.elements.namedItem("equipo")) formSquad(); else formulario();
+    const nuevo = panel.querySelector("form")!;
+    for (const [n, v] of valores) { const e = nuevo.elements.namedItem(n) as HTMLInputElement | null; if (e) { e.value = v; e.dispatchEvent(new Event("input", { bubbles: true })); } }
+  } else if (!panel.hidden) pintarAgentes();
+  popups.repintar();
+  if (!cuentas.hidden && ultimasCuentas) pintarCuentas(ultimasCuentas);
+}
 
 vacio();
 post({ t: "listo" });

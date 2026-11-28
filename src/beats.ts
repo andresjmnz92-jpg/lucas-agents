@@ -11,6 +11,7 @@ import { argsHooksCodex, lineasCodex } from "./extras";
 import type { Beats, Frecuencia, InfoAgenteBeat, ResultadoBeat } from "./beats-tipos";
 import type { MotorId } from "./cuentas";
 import type { ModeloElegido } from "./motor";
+import { t } from "../media/i18n";
 
 /** Corre un turno del agente sin nadie mirando. `despertar` solo lo usan los agentes Claude. */
 export type CorrerBeat = (agente: Agente, tarea: string, ctx: { emitir: (e: Evento) => void; signal: AbortSignal;
@@ -63,14 +64,14 @@ export function crearBeats(o: {
   const avisar = () => cambios.forEach((f) => f());
   let guardando = Promise.resolve(), avisoGuardar = false;
   const guardar = () => (guardando = guardando.then(() => writeFile(archivoEstado, JSON.stringify(estados, null, 2), "utf8")).catch((e) => {
-    if (!avisoGuardar) { avisoGuardar = true; o.avisar?.(`No pude guardar el estado de los beats (${archivoEstado}): ${(e as Error).message}`); }
+    if (!avisoGuardar) { avisoGuardar = true; o.avisar?.(t("m.beats.guardar", { f: archivoEstado, x: (e as Error).message })); }
   }));
 
   async function cargar() {
     agentes = (await cargarTodos(o.cwd)).filter((a) => a.beat);
   }
   const listo = (async () => {
-    await migrar(o.cwd).catch((e) => o.avisar?.(`No pude migrar .multiagente/: ${(e as Error).message}`));
+    await migrar(o.cwd).catch((e) => o.avisar?.(t("m.beats.migrar", { x: (e as Error).message })));
     const texto = await readFile(archivoEstado, "utf8").catch(() => undefined);
     let v: unknown;
     try { v = texto === undefined ? {} : JSON.parse(texto); } catch { /* roto: se aparta abajo */ }
@@ -79,7 +80,7 @@ export function crearBeats(o: {
     } else {  // vacío, "null", JSON inválido o un array: se aparta y se arranca de cero
       const aparte = `${archivoEstado}.roto-${new Date(ahora()).toISOString().replace(/[:.]/g, "-")}`;
       await rename(archivoEstado, aparte).catch(() => {});
-      o.avisar?.(`beats.json estaba dañado: lo aparté como ${basename(aparte)} y los beats arrancan de cero.`);
+      o.avisar?.(t("m.beats.roto", { a: basename(aparte) }));
     }
     await cargar();
   })();
@@ -104,38 +105,38 @@ export function crearBeats(o: {
 
   async function beat(nombre: string, origen: ResultadoBeat["origen"], nota: string | undefined, profundidad: number, m?: ModeloElegido & { etiqueta?: string }): Promise<string> {
     const a = agentes.find((x) => x.nombre === nombre);
-    if (!a) return `Error: no hay agente con beat "${nombre}".`;
-    if (enCurso.has(nombre)) return `${nombre} ya está corriendo.`;
+    if (!a) return t("m.beat.noagente", { n: nombre });
+    if (enCurso.has(nombre)) return t("m.beat.encurso", { n: nombre });
     const e = estado(nombre);
     const hilo = new Hilo(join(dirHilos, `beat-${nombre}.jsonl`));
     const r: ResultadoBeat = { agente: nombre, inicio: ahora(), estado: "corriendo", resumen: "", hilo: hilo.archivo, origen };
     if (origen === "programado") e.programado = r.inicio;
     if (e.hoy >= a.beat!.maxPorDia) {
-      Object.assign(r, { estado: "saltado-tope", fin: r.inicio, resumen: `Tope de ${a.beat!.maxPorDia} beats por día alcanzado.` });
+      Object.assign(r, { estado: "saltado-tope", fin: r.inicio, resumen: t("m.beat.tope", { n: a.beat!.maxPorDia }) });
       e.ultimo = r; await guardar(); avisar(); resultados.forEach((f) => f(r));
       return r.resumen;
     }
     enCurso.add(nombre); e.hoy++; e.ultimo = r; await guardar(); avisar();
-    if (!(await Hilo.leer(hilo.archivo)).length) await hilo.agregar({ t: "titulo", texto: `Beats de ${nombre}`, ts: ahora() });
+    if (!(await Hilo.leer(hilo.archivo)).length) await hilo.agregar({ t: "titulo", texto: t("m.beat.titulo", { n: nombre }), ts: ahora() });
     const quien = typeof origen === "object" ? origen.agente : origen === "manual" ? "usuario" : "beat";
     const memoria = a.dir ? await memoriaReciente(a.dir, ahora()) : "";
-    const tarea = (nota ? `${a.beat!.tarea}\n\nNota de ${quien}: ${nota}` : a.beat!.tarea) + (!a.dir ? ""
-      : `${memoria ? `\n\nTu memoria (${rutaMemoria(a.dir, ahora())}):\n${memoria}` : ""}\n\nTu respuesta final se anota sola en tu memoria de hoy: di qué hiciste y qué sigue.`)
-      + "\n\nEs tu beat: haz tu trabajo ahora, sin esperar más instrucciones.";
+    const tarea = (nota ? `${a.beat!.tarea}\n\n${t("m.beat.nota", { q: quien === "usuario" ? t("m.usuario") : quien, x: nota })}` : a.beat!.tarea) + (!a.dir ? ""
+      : `${memoria ? `\n\n${t("m.beat.memoria", { r: rutaMemoria(a.dir, ahora()) })}\n${memoria}` : ""}\n\n${t("m.beat.final")}`)
+      + `\n\n${t("m.beat.ahora")}`;
     const despertados: Promise<void>[] = [];
     const despertar = async (otro: string, n: string) => {
       const b = agentes.find((x) => x.nombre === otro);
-      if (!b) return `Error: no hay agente con beat "${otro}". Hay: ${agentes.map((x) => x.nombre).join(", ")}`;
-      if (profundidad + 1 > MAX_CADENA) return `Error: tope de cadena (${MAX_CADENA} saltos) alcanzado; no se despertó a ${otro}.`;
-      if (b.beat!.pausado) return `${otro} está pausado.`;
-      if (enCurso.has(otro)) return `${otro} ya está corriendo.`;
+      if (!b) return t("m.beat.noagente.hay", { n: otro, x: agentes.map((x) => x.nombre).join(", ") });
+      if (profundidad + 1 > MAX_CADENA) return t("m.beat.cadena.despertar", { n: MAX_CADENA, o: otro });
+      if (b.beat!.pausado) return t("m.beat.pausado", { n: otro });
+      if (enCurso.has(otro)) return t("m.beat.encurso", { n: otro });
       despertados.push(beat(otro, { agente: nombre, nota: n }, n, profundidad + 1).then(() => {}));
-      return `${otro} despertado.`;
+      return t("m.beat.despertado", { n: otro });
     };
-    const asignar: Asignar = async (otro, t, m2) => {
-      if (profundidad + 1 > MAX_CADENA) return `Error: tope de cadena (${MAX_CADENA} saltos) alcanzado; no se corrió a ${otro}.`;
-      if (agentes.find((x) => x.nombre === otro)?.beat!.pausado) return `${otro} está pausado.`;
-      return beat(otro, { agente: nombre, nota: t }, t, profundidad + 1, m2);
+    const asignar: Asignar = async (otro, trabajo, m2) => {
+      if (profundidad + 1 > MAX_CADENA) return t("m.beat.cadena.correr", { n: MAX_CADENA, o: otro });
+      if (agentes.find((x) => x.nombre === otro)?.beat!.pausado) return t("m.beat.pausado", { n: otro });
+      return beat(otro, { agente: nombre, nota: trabajo }, trabajo, profundidad + 1, m2);
     };
     let texto = "";
     const emitir = (ev: Evento) => { hilo.agregar(ev).catch(() => {}); o.alEvento?.(basename(hilo.archivo), ev); };
@@ -146,7 +147,7 @@ export function crearBeats(o: {
       Object.assign(r, { estado: "ok", resumen: texto.trim().split("\n").slice(0, 3).join("\n").slice(0, 300) });
     } catch (err) {
       emitir({ t: "error", de: nombre, texto: (err as Error).message, ts: ahora() });
-      texto = `Error de ${nombre}: ${(err as Error).message}`;
+      texto = t("m.beat.error", { n: nombre, x: (err as Error).message });
       Object.assign(r, { estado: "error", resumen: (err as Error).message.slice(0, 300) });
     }
     r.fin = ahora(); enCurso.delete(nombre);
@@ -170,7 +171,7 @@ export function crearBeats(o: {
 
   async function editarCabecera(nombre: string, campo: string, valor: string) {
     const a = agentes.find((x) => x.nombre === nombre);
-    if (!a?.dir) throw new Error(`No hay agente con beat "${nombre}"`);
+    if (!a?.dir) throw new Error(t("m.beat.noagente.err", { n: nombre }));
     const ruta = join(a.dir, "AGENTS.md");
     const texto = await readFile(ruta, "utf8");
     const fin = texto.indexOf("\n---", 3);
@@ -187,13 +188,13 @@ export function crearBeats(o: {
     }),
     async correrYa(nombre, nota) {
       await listo; await cargar();
-      if (!agentes.some((a) => a.nombre === nombre)) throw new Error(`No hay agente con beat "${nombre}"`);
+      if (!agentes.some((a) => a.nombre === nombre)) throw new Error(t("m.beat.noagente.err", { n: nombre }));
       await beat(nombre, "manual", nota, 0);
     },
     async asignar(nombre, tarea, de, profundidad = 1, m) {
       await listo; await cargar();
-      if (profundidad > MAX_CADENA) return `Error: tope de cadena (${MAX_CADENA} saltos) alcanzado.`;
-      if (agentes.find((x) => x.nombre === nombre)?.beat!.pausado) return `${nombre} está pausado.`;
+      if (profundidad > MAX_CADENA) return t("m.beat.cadena", { n: MAX_CADENA });
+      if (agentes.find((x) => x.nombre === nombre)?.beat!.pausado) return t("m.beat.pausado", { n: nombre });
       return beat(nombre, { agente: de, nota: tarea }, tarea, profundidad, m);
     },
     async pausar(nombre, pausado) {
@@ -202,21 +203,21 @@ export function crearBeats(o: {
       await cargar(); avisar();
     },
     async crear(c) {
-      if (!/^[\w-]+$/.test(c.nombre)) throw new Error(`Nombre no válido: ${c.nombre} (solo letras, números, - y _)`);
-      if (c.equipo !== undefined && (!/^[\w-]+$/.test(c.equipo) || c.equipo === SUELTOS)) throw new Error(`Squad no válido: ${c.equipo} (solo letras, números, - y _)`);
-      if (!Number.isInteger(c.maxPorDia) || c.maxPorDia < 1) throw new Error("maxPorDia debe ser un entero mayor que 0");
+      if (!/^[\w-]+$/.test(c.nombre)) throw new Error(t("m.nombre.invalido", { n: c.nombre }));
+      if (c.equipo !== undefined && (!/^[\w-]+$/.test(c.equipo) || c.equipo === SUELTOS)) throw new Error(t("m.squad.invalido", { n: c.equipo }));
+      if (!Number.isInteger(c.maxPorDia) || c.maxPorDia < 1) throw new Error(t("m.maxpordia"));
       corto("rol", c.rol); corto("heartbeat", c.tarea); if (c.alma) corto("alma", c.alma, 300);
       const f = c.frecuencia;
-      if (f.tipo === "despues" && f.de === c.nombre) throw new Error(`${c.nombre} no puede despertarse después de sí mismo.`);
+      if (f.tipo === "despues" && f.de === c.nombre) throw new Error(t("m.beat.mismo", { n: c.nombre }));
       await listo;
       const todos = await cargarTodos(o.cwd);
-      if (todos.some((a) => a.nombre === c.nombre)) throw new Error(`Ya existe un agente llamado ${c.nombre}`);
+      if (todos.some((a) => a.nombre === c.nombre)) throw new Error(t("m.agente.existe", { n: c.nombre }));
       const de = f.tipo === "despues" ? todos.find((a) => a.nombre === f.de) : undefined;
       if (de?.beat?.frecuencia.tipo === "despues" && de.beat.frecuencia.de === c.nombre)
-        throw new Error(`Haría un ciclo: ${de.nombre} ya se despierta después de ${c.nombre}.`);
-      if (c.manager && c.equipo && todos.some((a) => a.manager && a.equipo === c.equipo)) throw new Error(`El squad ${c.equipo} ya tiene Manager.`);
-      const avisos = [...f.tipo === "despues" && !de ? [`Ojo: no hay ningún agente "${f.de}"; ${c.nombre} no se despertará hasta que exista.`] : [],
-        ...c.jefe && !todos.some((a) => a.nombre === c.jefe) ? [`Ojo: no hay ningún agente "${c.jefe}" (jefe de ${c.nombre}).`] : []];
+        throw new Error(t("m.beat.ciclo", { a: de.nombre, b: c.nombre }));
+      if (c.manager && c.equipo && todos.some((a) => a.manager && a.equipo === c.equipo)) throw new Error(t("m.squad.tiene.manager", { e: c.equipo }));
+      const avisos = [...f.tipo === "despues" && !de ? [t("m.beat.ojo.de", { a: f.de, c: c.nombre })] : [],
+        ...c.jefe && !todos.some((a) => a.nombre === c.jefe) ? [t("m.beat.ojo.jefe", { j: c.jefe, c: c.nombre })] : []];
       c = { ...c, modelo: c.modelo || await o.elegirModelo?.(c.motor, c.tarea).catch(() => undefined) };
       const md = ["---", `motor: ${c.motor}`, ...c.modelo ? [`modelo: ${c.modelo}`] : [], "permisos: solo-lectura",
         `beat: ${textoFrecuencia(c.frecuencia)}`, `max-por-dia: ${c.maxPorDia}`, "pausado: false", ...c.equipo ? [`squad: ${c.equipo}`] : [],
@@ -241,7 +242,7 @@ export function crearBeats(o: {
 function correrReal(cwd: string, env?: (motor: MotorId) => Promise<Record<string, string>>, herramientasDe?: HerramientasDe): CorrerBeat {
   return async (a, tarea, { emitir, signal, despertar, asignar, elegido }) => {
     if (a.motor === "codex") {
-      const r = await correrCodex({ cwd, signal, env: await env?.("codex"), tarea: `${a.instrucciones}${await lineasCodex(cwd, a)}\n\n---\nTarea:\n${tarea}`, extra: await argsHooksCodex(cwd, a),
+      const r = await correrCodex({ cwd, signal, env: await env?.("codex"), tarea: `${a.instrucciones}${await lineasCodex(cwd, a)}\n\n---\n${t("prompt.tarea")}\n${tarea}`, extra: await argsHooksCodex(cwd, a),
         sandbox: a.permisos === "editar" ? "workspace-write" : "read-only", modelo: elegido?.modelo ?? a.modelo, esfuerzo: elegido?.razonamiento,
         onEvento: (tipo, t) => { if (tipo === "comando") emitir({ t: "herramienta", de: a.nombre, nombre: "shell", detalle: t.slice(0, 200), ts: Date.now() }); } });
       return r.texto;
@@ -251,6 +252,6 @@ function correrReal(cwd: string, env?: (motor: MotorId) => Promise<Record<string
       extras: herramientasDe && ((s) => herramientasDe(a, { signal: s, asignar })),
       pedirPermiso: async (_de, herramienta) => { negados.push(herramienta); return false; } });
     const texto = await sc.enviar(tarea, signal, [], elegido?.modelo);
-    return negados.length ? `${texto}\n\n(Permisos negados automáticamente, nadie estaba mirando: ${negados.join(", ")})` : texto;
+    return negados.length ? `${texto}\n\n${t("m.beat.negados", { x: negados.join(", ") })}` : texto;
   };
 }

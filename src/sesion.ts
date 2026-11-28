@@ -13,6 +13,7 @@ import { archivosCambiados } from "./cambios";
 import { expandirAdjuntos } from "./adjuntos";
 import type { MotorId } from "./cuentas";
 import type { Beats } from "./beats-tipos";
+import { t, idioma } from "../media/i18n";
 
 /** Lo que el usuario elige en la caja de entrada; se lee en cada turno. */
 export interface Prefs { modelo?: string; esfuerzo?: PrefsClaude["esfuerzo"]; permisos?: PrefsClaude["permisos"];
@@ -42,12 +43,12 @@ export const resolverModelo = (o: Pick<Opciones, "prefs" | "modelos" | "pregunta
     const propuesto = elegido ?? buscarModelo((a.motor === "codex" && p.codexModelo) || a.modelo, lista) ?? lista[0];
     if (!propuesto || !o.preguntarModelo) return {};
     const v = await o.preguntarModelo(de, a.nombre, tarea, propuesto.value, lista, signal);
-    if (!v) return "El usuario no eligió modelo: delegación cancelada.";
+    if (!v) return t("s.sin.modelo.deleg");
     elegido = buscarModelo(v, lista);
   }
   if (!elegido) return {};
   const r = a.motor === "codex" && pedido.razonamiento && (elegido.niveles ?? ESFUERZOS_CODEX).includes(pedido.razonamiento) ? pedido.razonamiento : undefined;
-  return { modelo: elegido.value, razonamiento: r, etiqueta: [elegido.nombre, ...r ? [`razonamiento ${NIVEL[r] ?? r}`] : []].join(" · ") };
+  return { modelo: elegido.value, razonamiento: r, etiqueta: [elegido.nombre, ...r ? [t("s.razonamiento", { x: NIVEL(r) })] : []].join(" · ") };
 };
 
 /** Al crear un agente un modelo válido pedido se respeta en cualquier modo (es configuración, no el turno); en "Preguntarme"
@@ -60,7 +61,7 @@ export const modeloAlCrear = (o: Pick<Opciones, "prefs" | "modelos" | "clasifica
     const propuesto = elegido ?? (o.clasificar && modeloPara(await o.clasificar(tarea), motor, lista)) ?? lista[0];
     if (!propuesto) return {};
     const v = await preguntar(de, nombre, tarea, propuesto.value, lista, signal);
-    return v ? { modelo: buscarModelo(v, lista)?.value } : "El usuario no eligió modelo: no se creó nada.";
+    return v ? { modelo: buscarModelo(v, lista)?.value } : t("s.sin.modelo.crear");
   };
 
 const TIPOS_IMAGEN = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
@@ -69,9 +70,9 @@ export const MAX_IMAGENES = 10, MAX_MB_IMAGEN = 5;
 export function imagenesPermitidas<T extends { tipo: string; datos: string }>(imgs: T[]): { validas: T[]; avisos: string[] } {
   const avisos: string[] = [], validas: T[] = [];
   for (const i of imgs) {
-    if (!TIPOS_IMAGEN.has(i.tipo)) avisos.push(`Imagen ${i.tipo || "sin tipo"} no permitida (solo png, jpg, gif o webp).`);
-    else if (i.datos.length * 3 / 4 > MAX_MB_IMAGEN * 1024 * 1024) avisos.push(`Una imagen pasa de ${MAX_MB_IMAGEN} MB y no se envió.`);
-    else if (validas.length >= MAX_IMAGENES) { avisos.push(`Máximo ${MAX_IMAGENES} imágenes por mensaje: las demás no se enviaron.`); break; }
+    if (!TIPOS_IMAGEN.has(i.tipo)) avisos.push(t("s.img.tipo", { x: i.tipo || t("s.sin.tipo") }));
+    else if (i.datos.length * 3 / 4 > MAX_MB_IMAGEN * 1024 * 1024) avisos.push(t("s.img.mb", { n: MAX_MB_IMAGEN }));
+    else if (validas.length >= MAX_IMAGENES) { avisos.push(t("s.img.max", { n: MAX_IMAGENES })); break; }
     else validas.push(i);
   }
   return { validas, avisos };
@@ -95,9 +96,10 @@ export class Sesion {
     const dir = dirLucas(cwd);
     await mkdir(dir, { recursive: true });
     if ((await readdir(dir)).length) return false;
-    for (const f of (await readdir(plantillas)).filter((x) => x.endsWith(".md"))) {
+    const origen = idioma() === "es" ? plantillas : join(plantillas, idioma());
+    for (const f of (await readdir(origen)).filter((x) => x.endsWith(".md"))) {
       await mkdir(join(dir, f.slice(0, -3)), { recursive: true });
-      await copyFile(join(plantillas, f), join(dir, f.slice(0, -3), "AGENTS.md"));
+      await copyFile(join(origen, f), join(dir, f.slice(0, -3), "AGENTS.md"));
     }
     return true;
   }
@@ -106,11 +108,11 @@ export class Sesion {
     const migrado = await migrar(o.cwd);
     await Sesion.prepararAgentes(o.cwd, o.plantillas);
     if (migrado) o.emitir({ t: "mensaje", de: "sistema", para: "usuario", ts: Date.now(),
-      texto: "Moví tus agentes, equipos e hilos de `.multiagente/` a `.lucas/` (ahora los equipos se llaman squads). El original quedó en `.multiagente.migrado/`." +
-        (rotosMigracion.get(o.cwd)?.length ? ` Me salté lo que no se pudo leer: ${rotosMigracion.get(o.cwd)!.join(", ")}.` : "") });
+      texto: t("s.migrado") +
+        (rotosMigracion.get(o.cwd)?.length ? t("s.migrado.roto", { x: rotosMigracion.get(o.cwd)!.join(", ") }) : "") });
     const acortados = await acortarPrompts(o.cwd, o.plantillas, o.acortar ?? (async (t, k) => resumirClaude(t, k, await o.env?.("claude"))));
     if (acortados) o.emitir({ t: "mensaje", de: "sistema", para: "usuario", ts: Date.now(),
-      texto: `Acorté los prompts de ${acortados} agentes; los originales quedaron como *.largo.md` });
+      texto: t("s.acortados", { n: acortados }) });
     const agentes = await cargarTodos(o.cwd);
     const orq = validarEquipo(agentes);
     let s: Sesion | undefined;
@@ -123,7 +125,7 @@ export class Sesion {
       s!.vieronImagenes.add(a.nombre);
       if (a.motor === "codex") {
         const r = await correrCodex({ cwd: o.cwd, signal, env: await o.env?.("codex"),
-          tarea: hilosCodex.has(a.nombre) ? tarea : `${a.instrucciones}${await lineasCodex(o.cwd, a)}\n\n---\nTarea:\n${tarea}`, extra: await argsHooksCodex(o.cwd, a),
+          tarea: hilosCodex.has(a.nombre) ? tarea : `${a.instrucciones}\n\n${t("prompt.idioma")}${await lineasCodex(o.cwd, a)}\n\n---\n${t("prompt.tarea")}\n${tarea}`, extra: await argsHooksCodex(o.cwd, a),
           sandbox: a.permisos === "editar" ? o.prefs?.().codexSandbox ?? "workspace-write" : "read-only", modelo: m?.modelo ?? o.prefs?.().codexModelo, esfuerzo: m?.razonamiento ?? o.prefs?.().codexEsfuerzo, threadId: hilosCodex.get(a.nombre), imagenes,
           onEvento: (tipo, t) => { if (tipo === "comando") emitir({ t: "herramienta", de: a.nombre, nombre: "shell", detalle: t.slice(0, 200), ts: Date.now() }); } });
         hilosCodex.set(a.nombre, r.threadId);
@@ -158,7 +160,7 @@ export class Sesion {
   get trabajando() { return !!this.abort; }
 
   async turno(entrada: string, imagenes: string[]): Promise<void> {
-    if (this.abort) throw new Error("Ya hay un turno en curso: espera a que termine o páralo.");
+    if (this.abort) throw new Error(t("s.turno.curso"));
     this.abort = new AbortController();
     const { emitir, cwd } = this.o;
     try {
@@ -167,7 +169,7 @@ export class Sesion {
       const destino = texto.match(/^@(\S+)\s/)?.[1], solo = texto.trim().match(/^@(\S+)$/)?.[1];
       this.motor.nuevoTurno();
       if (solo && solo !== this.orquestador.nombre) {
-        emitir({ t: "error", de: "sistema", texto: `Falta la tarea: escribe @${solo} y lo que quieres que haga.`, ts: Date.now() });
+        emitir({ t: "error", de: "sistema", texto: t("s.falta.tarea", { n: solo }), ts: Date.now() });
       } else if (destino && destino !== this.orquestador.nombre) {
         await this.motor.pedirA(destino, texto.replace(/^@\S+\s/, ""), "usuario", this.abort.signal);
       } else {
@@ -198,16 +200,16 @@ export class Sesion {
 
   parar() { this.abort?.abort(); }
   /** Cambiar de hilo en pleno turno partiría la conversación en dos archivos: se rechaza. */
-  private sinTurno(que: string) { if (this.abort) throw new Error(`Hay un turno en curso: páralo o espera a que termine antes de ${que}.`); }
-  nuevoHilo() { this.sinTurno("empezar un hilo nuevo"); this.hilo = new Hilo(this.nombreHilo()); this.titulado = false; }
+  private sinTurno(que: string) { if (this.abort) throw new Error(t("s.turno.antes", { que })); }
+  nuevoHilo() { this.sinTurno(t("s.que.nuevo")); this.hilo = new Hilo(this.nombreHilo()); this.titulado = false; }
   async abrirHilo(archivo: string): Promise<Evento[]> {
-    this.sinTurno("abrir otro hilo");
+    this.sinTurno(t("s.que.abrir"));
     const nombre = basename(archivo);
-    if (!/^[\w.-]+\.jsonl$/.test(nombre)) throw new Error(`Hilo no válido: ${archivo}`);
-    if (!(await this.hilos()).includes(nombre)) throw new Error(`El hilo ${nombre} no existe.`);
+    if (!/^[\w.-]+\.jsonl$/.test(nombre)) throw new Error(t("s.hilo.invalido", { x: archivo }));
+    if (!(await this.hilos()).includes(nombre)) throw new Error(t("s.hilo.noexiste", { n: nombre }));
     const hilo = new Hilo(join(this.dirHilos, nombre));
     const eventos = await Hilo.leer(hilo.archivo);
-    this.sinTurno("abrir otro hilo");
+    this.sinTurno(t("s.que.abrir"));
     this.hilo = hilo;
     this.titulado = !!tituloDe(eventos) || eventos.some((e) => e.t === "mensaje");
     return eventos;
@@ -243,10 +245,10 @@ export class Sesion {
     for (let i = this.agentes.length - 1; i >= 0; i--) if (!nuevos.some((x) => x.nombre === this.agentes[i].nombre)) this.agentes.splice(i, 1);
   }
   async nuevoAgente(nombre: string): Promise<string> {
-    if (!/^[\w-]+$/.test(nombre)) throw new Error(`Nombre no válido: ${nombre} (solo letras, números, - y _)`);
+    if (!/^[\w-]+$/.test(nombre)) throw new Error(t("m.nombre.invalido", { n: nombre }));
     await mkdir(join(this.dirAgentes, nombre), { recursive: true });
     const ruta = join(this.dirAgentes, nombre, "AGENTS.md");
-    await writeFile(ruta, "---\nmotor: codex\npermisos: solo-lectura\n---\nQuién es, para qué está y qué entrega, en 5 líneas como mucho.\n", { flag: "wx" });
+    await writeFile(ruta, `---\nmotor: codex\npermisos: solo-lectura\n---\n${t("agente.plantilla")}\n`, { flag: "wx" });
     return ruta;
   }
 }

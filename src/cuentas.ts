@@ -5,13 +5,13 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, win32 } from "node:path";
 import { buscador, esWindows, rutasClaudeUnix, shellCodex } from "./plataforma";
+import { t } from "../media/i18n";
 
 export type Modo = "apikey" | "suscripcion";
 export type MotorId = "claude" | "codex";
 // Codex: CODEX_API_KEY es la variable documentada para `codex exec` (developers.openai.com/codex/noninteractive).
 const VAR_KEY: Record<MotorId, string[]> = { claude: ["ANTHROPIC_API_KEY"], codex: ["CODEX_API_KEY", "OPENAI_API_KEY"] };
-export const INSTALAR: Record<MotorId, string> = {
-  claude: "Instala Claude Code: npm i -g @anthropic-ai/claude-code", codex: "Instala Codex CLI: npm i -g @openai/codex" };
+export const INSTALAR = (motor: MotorId) => t(motor === "claude" ? "cuenta.instalar.claude" : "cuenta.instalar.codex");
 
 /** Env del proceso del motor: con API key la pone; en suscripción quita las keys para que use el login del CLI. */
 export function envMotor(motor: MotorId, modo: Modo, key: string | undefined, base: NodeJS.ProcessEnv): Record<string, string> {
@@ -44,7 +44,7 @@ export async function ejecutableClaude(): Promise<string> {
   if (claude && existsSync(claude)) return claude;
   const salida = await enPath("claude");
   const ruta = (salida && rutaClaude(salida, esWindows())) || (esWindows() ? undefined : rutasClaudeUnix(homedir(), process.env).find(existsSync));
-  if (!ruta || !existsSync(ruta)) throw new Error(INSTALAR.claude);
+  if (!ruta || !existsSync(ruta)) throw new Error(INSTALAR("claude"));
   return (claude = ruta);
 }
 
@@ -58,15 +58,15 @@ export async function comprobarSuscripcion(motor: MotorId): Promise<{ ok: boolea
   const r = await correr(await ejecutableClaude(), ["auth", "status"], env);
   let ok = false;
   try { ok = r.ok && JSON.parse(r.salida).loggedIn === true; } catch { /* salida no JSON: sin sesión */ }
-  return { ok, texto: ok ? "Sesión iniciada en Claude Code" : "Sin sesión: corre `claude` y usa /login" };
+  return { ok, texto: t(ok ? "cuenta.sesion.claude" : "cuenta.nosesion.claude") };
 }
 
 /** Texto de `codex login status`: si Codex no está instalado o no responde, lo dice claro. */
 export function textoLoginCodex(r: { ok: boolean; salida: string }): string {
   const ultima = r.salida.trim().split(/\r?\n/).pop()?.trim();
-  if (r.ok) return ultima || "Sesión iniciada en Codex";
-  if (/not recognized|no se reconoce|not found|ENOENT/i.test(r.salida)) return INSTALAR.codex;
-  return `Sin sesión: corre \`codex login\`${ultima ? ` (${ultima.slice(0, 120)})` : ""}`;
+  if (r.ok) return ultima || t("cuenta.sesion.codex");
+  if (/not recognized|no se reconoce|not found|ENOENT/i.test(r.salida)) return INSTALAR("codex");
+  return t("cuenta.nosesion.codex", { x: ultima ? ` (${ultima.slice(0, 120)})` : "" });
 }
 
 /** Modelos visibles que el Codex instalado conoce (su caché en CODEX_HOME o ~/.codex), con nombre y niveles; [] si no está o está dañada. */

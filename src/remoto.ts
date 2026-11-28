@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse, type Server } 
 import { randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { t, idioma } from "../media/i18n";
 
 const LIMITE = 10 * 1024 * 1024, BLOQUEO = 5 * 60_000, SESION = 12 * 3600_000;
 const TIPOS: Record<string, string> = { "/dist/webview.js": "text/javascript", "/media/estilos.css": "text/css" };
@@ -101,12 +102,12 @@ window.acquireVsCodeApi = () => ({ postMessage: (m) => fetch("/api/msg", { metho
 new EventSource("/api/eventos").onmessage = (e) => window.dispatchEvent(new MessageEvent("message", { data: JSON.parse(e.data) }));`
     : `document.querySelector("form").onsubmit = async (ev) => { ev.preventDefault();
   const r = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pin: document.querySelector("input").value }) });
-  if (r.ok) location.reload(); else document.querySelector("p").textContent = r.status === 429 ? "Demasiados intentos. Espera 5 minutos." : "PIN incorrecto."; };`;
+  if (r.ok) location.reload(); else document.querySelector("p").textContent = r.status === 429 ? ${JSON.stringify(t("r.intentos"))} : ${JSON.stringify(t("r.pin.mal"))}; };`;
   res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store",
     "content-security-policy": `default-src 'none'; style-src 'self'; img-src 'self' data:; connect-src 'self'; script-src 'nonce-${nonce}'; form-action 'none'; frame-ancestors 'none'` });
-  res.end(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  res.end(`<!DOCTYPE html><html lang="${idioma()}"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Lucas</title>${dentro ? `<link rel="stylesheet" href="/media/estilos.css">` : ""}</head><body>
 ${dentro ? `<script nonce="${nonce}">${script}</script><script nonce="${nonce}" src="/dist/webview.js"></script>`
-    : `<form><h1>Lucas</h1><label>PIN que muestra VS Code <input inputmode="numeric" maxlength="6" autocomplete="one-time-code" autofocus></label><button>Entrar</button><p></p></form><script nonce="${nonce}">${script}</script>`}
+    : `<form><h1>Lucas</h1><label>${t("r.pin")} <input inputmode="numeric" maxlength="6" autocomplete="one-time-code" autofocus></label><button>${t("r.entrar")}</button><p></p></form><script nonce="${nonce}">${script}</script>`}
 </body></html>`);
 }

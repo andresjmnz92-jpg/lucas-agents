@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, readdir, readFile, writeFile, access } from "node:fs/pr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { leerAgente } from "../src/lucas-dir";
-import { argsHooksCodex, correrNode, correrTool, ejecutarHook, hooksClaude, lineasCodex, PATRON_BORRADO, revisarHooks, RUNNER_CODEX, servidorTools, type Hook } from "../src/extras";
+import { argsHooksCodex, correrNode, correrTool, ejecutarHook, hooksClaude, lineasCodex, PATRON_BORRADO, revisarHooks, runnerCodex, servidorTools, type Hook } from "../src/extras";
 import { herramientasLucas } from "../src/herramientas-lucas";
 import { argsCodex } from "../src/codex";
 import { esWindows } from "../src/plataforma";
@@ -160,7 +160,7 @@ it("crear_tool corre el ejemplo; si falla no se activa; Codex recibe la línea d
 const NIEGA = /"permissionDecision":"deny"/;
 async function correrRunner(codigoHook: string | undefined, entrada: object) {
   const d = await mkdtemp(join(tmpdir(), "runner-"));
-  await writeFile(join(d, "r.mjs"), RUNNER_CODEX);
+  await writeFile(join(d, "r.mjs"), runnerCodex());
   if (codigoHook !== undefined) await writeFile(join(d, "h.mjs"), codigoHook);
   return correrNode(join(d, "r.mjs"), { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "ls" }, ...entrada },
     { cwd: d, timeoutMs: 15000, args: codigoHook === undefined ? [] : [join(d, "h.mjs")] });

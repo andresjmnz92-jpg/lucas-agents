@@ -55,6 +55,8 @@ Comandos: Abrir chat, Abrir en una pestaña, Nuevo agente, Configurar cuentas, A
 
 Ajustes: `lucas.topeVueltas` (máximo de pedidos entre agentes por cada mensaje tuyo, 10 por defecto) y `lucas.remoto.puerto` (7777 por defecto).
 
+Idioma: elige Español, English o Português arriba en la pantalla de cuentas (engranaje) o con el ajuste `lucas.idioma`; sin elegir, Lucas sigue el idioma de VS Code.
+
 ### La carpeta `.lucas/`
 
 Lucas guarda todo dentro de tu proyecto, en `.lucas/`:
@@ -144,6 +146,8 @@ npx vsce package --no-dependencies
 5. Open **Lucas: Squads** to create a squad or a loose agent with a beat.
 
 Settings: `lucas.topeVueltas` (max requests between agents per message you send, default 10) and `lucas.remoto.puerto` (default 7777).
+
+Language: pick Español, English or Português at the top of the accounts screen (gear) or with the `lucas.idioma` setting; if unset, Lucas follows VS Code's language.
 
 ### The `.lucas/` folder
 

@@ -1,6 +1,7 @@
 // src/motor.ts
 import type { Agente } from "./agentes";
 import type { Evento } from "./hilo";
+import { t } from "../media/i18n";
 
 export interface ModeloElegido { modelo?: string; razonamiento?: string }
 export type Ejecutor = (agente: Agente, tarea: string, signal: AbortSignal, m?: ModeloElegido) => Promise<string>;
@@ -24,8 +25,8 @@ export class Motor {
       return texto;
     };
     const agente = this.o.agentes.find((a) => a.nombre === nombre && !a.orquestador);
-    if (!agente) return falla(`Error: el agente "${nombre}" no existe. Disponibles: ${this.o.agentes.filter((a) => !a.orquestador).map((a) => a.nombre).join(", ")}`);
-    if (++this.vueltas > this.o.tope) return falla(`Error: se llegó al tope de ${this.o.tope} vueltas. Detente y pregúntale al usuario si sigues.`);
+    if (!agente) return falla(t("mo.noexiste", { n: nombre, x: this.o.agentes.filter((a) => !a.orquestador).map((a) => a.nombre).join(", ") }));
+    if (++this.vueltas > this.o.tope) return falla(t("mo.tope", { n: this.o.tope }));
     const m = this.o.resolver ? await this.o.resolver(agente, tarea, pedido, de, signal) : {};
     if (typeof m === "string") {  // delegación cancelada: se ve aunque la pidiera el orquestador
       if (de !== "usuario") this.o.emitir({ t: "error", de: "sistema", texto: `${de} → ${nombre}: ${m}`, ts: Date.now() });
@@ -41,7 +42,7 @@ export class Motor {
         texto = await turno;
       } else texto = await correr();
     } catch (err) {
-      texto = `Error de ${nombre}: ${(err as Error).message}`;
+      texto = t("mo.error", { n: nombre, x: (err as Error).message });
       this.o.emitir({ t: "error", de: nombre, texto, ts: Date.now() });
       return texto;
     }

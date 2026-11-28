@@ -1,5 +1,8 @@
 **
 !package.json
+!package.nls.json
+!package.nls.es.json
+!package.nls.pt-br.json
 !README.md
 !LICENSE
 !CHANGELOG.md

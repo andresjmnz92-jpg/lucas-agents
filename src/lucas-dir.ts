@@ -4,6 +4,7 @@
 import { access, appendFile, cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parsearAgente, type Agente } from "./agentes";
+import { t } from "../media/i18n";
 
 export const SUELTOS = "_sueltos";
 export const raiz = (cwd: string) => join(cwd, ".lucas");
@@ -19,8 +20,7 @@ export const rutaSquad = (cwd: string, squad: string) => join(dirSquad(cwd, squa
 export function corto(campo: string, texto: string, max = 500) {
   const lineas = texto.trim().split("\n").length;
   if (texto.trim().length > max || lineas > 5)
-    throw new Error(`${campo} demasiado largo (${texto.trim().length} caracteres, ${lineas} líneas). Máximo ${max} caracteres y 5 líneas: ` +
-      "quién es, para qué está y qué entrega, sin listas de reglas. Acórtalo y vuelve a intentarlo.");
+    throw new Error(t("m.corto", { c: campo, n: texto.trim().length, l: lineas, max }));
 }
 
 const leer = (r: string) => readFile(r, "utf8").catch(() => undefined);
@@ -29,7 +29,7 @@ const subdirs = async (d: string) => (await readdir(d, { withFileTypes: true }).
 /** Lee la carpeta de un agente: AGENTS.md (+ SOUL.md al rol) y HEARTBEAT.md como tarea del beat. */
 export async function leerAgente(dir: string, nombre: string, squad?: string): Promise<Agente> {
   const texto = await leer(join(dir, "AGENTS.md"));
-  if (texto === undefined) throw new Error(`${nombre}: falta AGENTS.md`);
+  if (texto === undefined) throw new Error(t("m.agente.falta", { n: nombre }));
   const a = parsearAgente(nombre, texto, await leer(join(dir, "HEARTBEAT.md")));
   const alma = (await leer(join(dir, "SOUL.md")))?.trim();
   if (alma) a.instrucciones = `${a.instrucciones}\n\n${alma}`;
@@ -44,7 +44,7 @@ export async function cargarTodos(cwd: string, rotos?: (nombre: string, e: Error
   for (const s of await subdirs(dirSquads(cwd)))
     for (const n of await subdirs(dirSquad(cwd, s))) carpetas.push([join(dirSquad(cwd, s), n), n, s === SUELTOS ? undefined : s]);
   const r = await Promise.all(carpetas.map(([d, n, s]) => (/^[\w-]+$/.test(n) ? leerAgente(d, n, s)
-    : Promise.reject(new Error(`${n}: nombre de carpeta no válido (solo letras, números, - y _)`))).catch((e) => { rotos?.(n, e); return undefined; })));
+    : Promise.reject(new Error(t("m.carpeta.invalida", { n })))).catch((e) => { rotos?.(n, e); return undefined; })));
   return r.filter((a): a is Agente => !!a);
 }
 
@@ -92,7 +92,7 @@ async function migrarYa(cwd: string): Promise<boolean> {
   const agentes = join(viejo, "agentes");
   for (const f of (await readdir(agentes).catch(() => [] as string[])).filter((x) => x.endsWith(".md"))) {
     const original = await leer(join(agentes, f));
-    if (original === undefined) { rotos.push(`agentes/${f} (no se pudo leer)`); continue; }
+    if (original === undefined) { rotos.push(t("m.mig.noleer", { f })); continue; }
     const nombre = f.slice(0, -3), texto = original.replace(/\r\n/g, "\n");
     let destino = join(dirLucas(cwd), nombre), agentesMd = texto, heartbeat: string | undefined;
     try {
@@ -112,7 +112,7 @@ async function migrarYa(cwd: string): Promise<boolean> {
   for (const e of await subdirs(join(viejo, "equipos"))) {
     const de = join(viejo, "equipos", e);
     let meta: { mision?: unknown } = {};
-    try { meta = JSON.parse(await leer(join(de, "equipo.json")) ?? "{}") ?? {}; } catch { rotos.push(`equipos/${e}/equipo.json (ilegible: el squad queda sin misión)`); }
+    try { meta = JSON.parse(await leer(join(de, "equipo.json")) ?? "{}") ?? {}; } catch { rotos.push(t("m.mig.ilegible", { e })); }
     const plan = (await leer(join(de, "PLAN.md")))?.trim();
     await mkdir(dirSquad(cwd, e), { recursive: true });
     await writeFile(rutaSquad(cwd, e), textoSquad(e, typeof meta.mision === "string" ? meta.mision : "", plan), "utf8");
@@ -171,7 +171,7 @@ export async function acortarPrompts(cwd: string, plantillas: string, resumir: (
 }
 
 export const textoSquad = (squad: string, mision: string, plan?: string) =>
-  `# ${squad}\n\n${mision.trim()}\n\n## Plan\n${plan?.trim() || "(el Manager todavía no lo ha escrito)"}\n`;
+  `# ${squad}\n\n${mision.trim()}\n\n## Plan\n${plan?.trim() || t("plan.vacio")}\n`;
 export async function leerMision(cwd: string, squad: string) {
   const t = (await leer(rutaSquad(cwd, squad)))?.replace(/\r\n/g, "\n") ?? "";
   return t.replace(/^# .*\n/, "").split(/^## Plan/m)[0].trim();

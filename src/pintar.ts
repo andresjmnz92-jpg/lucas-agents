@@ -1,6 +1,7 @@
 // src/pintar.ts
 import { styleText } from "node:util";
 import type { Evento } from "./hilo";
+import { t } from "../media/i18n";
 
 export interface EstadoPintar { vivoDe?: string }
 
@@ -25,6 +26,6 @@ export function pintar(e: Evento, estado: EstadoPintar, color = colorear): strin
   }
   if (e.t === "herramienta") return `  · ${e.de} ${e.nombre}: ${e.detalle}\n`;
   if (e.t === "error") return `✗ ${e.de}: ${e.texto}\n`;
-  if (e.t === "cambios") return `Archivos cambiados: ${e.archivos.join(", ")}  (/diff para verlos, /rechazar <archivo> para deshacer)\n`;
+  if (e.t === "cambios") return `${t("cambios")}: ${e.archivos.join(", ")}  ${t("p.cambios.ayuda")}\n`;
   return "";
 }

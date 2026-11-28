@@ -2,6 +2,7 @@
 import { spawn } from "node:child_process";
 import { enPath, INSTALAR } from "./cuentas";
 import { citar, grupoPropio, matarArbol, shellCodex } from "./plataforma";
+import { t } from "../media/i18n";
 
 export interface ResultadoCodex { threadId: string; texto: string }
 export type Sandbox = "read-only" | "workspace-write" | "danger-full-access";
@@ -10,11 +11,11 @@ type OnEvento = (tipo: "mensaje" | "comando", texto: string) => void;
 
 /** `extra`: args ya armados (hooks del agente, ver extras.ts). */
 export function argsCodex(o: { tarea: string; sandbox: Sandbox; threadId?: string; imagenes?: string[]; modelo?: string; esfuerzo?: string; extra?: string[] }): string[] {
-  if (o.modelo && !/^[\w.-]+$/.test(o.modelo)) throw new Error(`Modelo de codex no válido: ${o.modelo}`);
-  if (o.esfuerzo && !ESFUERZOS_CODEX.includes(o.esfuerzo)) throw new Error(`Razonamiento de codex no válido: ${o.esfuerzo}`);
-  if (o.threadId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(o.threadId)) throw new Error(`Hilo de codex no válido: ${o.threadId}`);
+  if (o.modelo && !/^[\w.-]+$/.test(o.modelo)) throw new Error(t("cx.modelo", { x: o.modelo }));
+  if (o.esfuerzo && !ESFUERZOS_CODEX.includes(o.esfuerzo)) throw new Error(t("cx.razon", { x: o.esfuerzo }));
+  if (o.threadId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(o.threadId)) throw new Error(t("cx.hilo", { x: o.threadId }));
   const imagenes = (o.imagenes ?? []).flatMap((r) => {
-    if (/["%]/.test(r)) throw new Error(`Ruta de imagen con comillas o %, no se puede pasar a codex: ${r}`);
+    if (/["%]/.test(r)) throw new Error(t("cx.imagen", { x: r }));
     return ["-i", citar(r)];
   });
   if (imagenes.length) imagenes.push("--");  // -i acepta varios valores: sin "--" se tragaría el "-" de stdin
@@ -38,7 +39,7 @@ export function procesarLinea(linea: string, estado: { threadId?: string; texto:
 export function correrCodex(o: { cwd: string; tarea: string; sandbox: Sandbox; threadId?: string; imagenes?: string[]; modelo?: string; esfuerzo?: string; extra?: string[];
   signal: AbortSignal; onEvento: OnEvento; env?: Record<string, string> }): Promise<ResultadoCodex> {
   return new Promise((resolve, reject) => {
-    if (o.signal.aborted) return reject(new Error("parado"));
+    if (o.signal.aborted) return reject(new Error(t("s.parado")));
     const p = spawn("codex", argsCodex(o), { cwd: o.cwd, env: o.env, shell: shellCodex(), detached: grupoPropio(), stdio: ["pipe", "pipe", "pipe"] });
     // Matar solo el hijo dejaría vivo a codex (bajo cmd.exe en Windows, o sus subprocesos en unix): se baja el árbol entero.
     const matar = () => matarArbol(p);
@@ -56,10 +57,10 @@ export function correrCodex(o: { cwd: string; tarea: string; sandbox: Sandbox; t
     p.on("error", reject);
     p.on("close", async (code) => {
       o.signal.removeEventListener("abort", matar);
-      if (o.signal.aborted) return reject(new Error("parado"));
+      if (o.signal.aborted) return reject(new Error(t("s.parado")));
       if (resto) procesarLinea(resto.trim(), estado, o.onEvento);
-      if (code !== 0 && !(await enPath("codex"))) reject(new Error(INSTALAR.codex));
-      else if (code !== 0 || !estado.threadId) reject(new Error(`codex salió con ${code}: ${err.slice(-500)}`));
+      if (code !== 0 && !(await enPath("codex"))) reject(new Error(INSTALAR("codex")));
+      else if (code !== 0 || !estado.threadId) reject(new Error(t("cx.salio", { c: String(code), x: err.slice(-500) })));
       else resolve({ threadId: estado.threadId, texto: estado.texto });
     });
   });

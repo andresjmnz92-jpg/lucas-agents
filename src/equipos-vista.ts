@@ -2,6 +2,7 @@
 import { basename, join } from "node:path";
 import { parsearFrecuencia, type Agente } from "./agentes";
 import { cargarTodos, dirLucas, rutaMemoria } from "./lucas-dir";
+import { t } from "../media/i18n";
 import type { Beats } from "./beats-tipos";
 import type { HerramientaSdk, ModeloAlCrear, PedirPermiso } from "./claude";
 import type { Evento } from "./hilo";
@@ -79,12 +80,12 @@ export class PuenteEquipos {
         this.o.enviar({ t: "creado", nombre: `manager-${x.equipo}` }); await this.enviarEquipos(); return true;
       case "despedir": {
         const a = (await this.agentes()).find((y) => y.nombre === x.nombre);
-        if (!a || !await this.o.confirmar(`¿Despedir a ${x.nombre}? Su carpeta se mueve a .lucas/archivados/ (no se borra).`)) return true;
+        if (!a || !await this.o.confirmar(t("m.despedir.confirma", { n: x.nombre }))) return true;
         await despedir(cwd, x.nombre); await beats.recargar(); await this.enviarEquipos(); return true;
       }
       case "verPlan": await this.o.abrir(rutaPlan(cwd, x.equipo)); return true;
       case "archivarSquad":
-        if (!await this.o.confirmar(`¿Archivar el squad ${x.equipo}? Su carpeta entera se mueve a .lucas/archivados/ (no se borra).`, "Archivar")) return true;
+        if (!await this.o.confirmar(t("m.squad.archivar.confirma", { e: x.equipo }), t("m.archivar.btn"))) return true;
         await archivarSquad(cwd, x.equipo); await beats.recargar(); await this.enviarEquipos(); return true;
       case "abrirMemoria": case "editarAgente": {
         const a = (await this.agentes()).find((y) => y.nombre === x.nombre);
@@ -99,7 +100,7 @@ export class PuenteEquipos {
       }
       case "abrirDirecto": {
         const a = (await this.agentes()).find((y) => y.nombre === x.nombre);
-        if (!a) { this.o.enviar({ t: "directo", nombre: x.nombre, error: `No hay agente ${x.nombre}` }); return true; }
+        if (!a) { this.o.enviar({ t: "directo", nombre: x.nombre, error: t("m.agente.no", { n: x.nombre }) }); return true; }
         this.o.enviar({ t: "directo", nombre: a.nombre, manager: !!a.manager, extras: await this.extras(a), hilo: basename(archivoDirecto(cwd, a)), memoria: !!a.dir, eventos: await this.directos.leer(a), trabajando: this.directos.trabajando(a.nombre) });
         return true;
       }
@@ -113,7 +114,7 @@ export class PuenteEquipos {
         const a = (await this.agentes()).find((y) => y.nombre === x.agente), e = a && await this.rutaExtra(a, x.tipo, x.nombre);
         if (!a || !e) return true;
         if (x.t === "abrirExtra") { await this.o.abrir(e.ruta); return true; }
-        if (!await this.o.confirmar(`¿Archivar ${x.tipo === "hook" ? "el hook" : "la herramienta"} ${x.nombre}? Se mueve a archivados/ (no se borra).`, "Archivar")) return true;
+        if (!await this.o.confirmar(t("m.extra.archivar.confirma", { k: t(x.tipo === "hook" ? "m.extra.hook" : "m.extra.tool"), n: x.nombre }), t("m.archivar.btn"))) return true;
         if (e.h) { await guardarHooks(a, (await leerHooks(a)).filter((h) => h.nombre !== x.nombre)); await archivar(e.ruta, dirHooks(a), x.nombre); }
         else await archivar(e.dir!, join(e.dir!, ".."), x.nombre);
         await this.enviarEquipos(); return true;

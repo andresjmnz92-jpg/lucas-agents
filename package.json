@@ -2,7 +2,7 @@
   "name": "lucas-agents",
   "displayName": "Lucas Agents",
   "description": "Chat con Claude Code y Codex en un mismo hilo. Squads, beats, herramientas y hooks. / Claude Code and Codex in one chat thread.",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "publisher": "AndresJimenez",
   "license": "MIT",
   "repository": {
@@ -59,33 +59,33 @@
     "commands": [
       {
         "command": "lucas.abrir",
-        "title": "Abrir chat",
+        "title": "%cmd.abrir%",
         "category": "Lucas"
       },
       {
         "command": "lucas.abrirEnEditor",
-        "title": "Abrir en una pestaña",
+        "title": "%cmd.abrirEnEditor%",
         "category": "Lucas",
         "icon": "$(link-external)"
       },
       {
         "command": "lucas.nuevoAgente",
-        "title": "Nuevo agente",
+        "title": "%cmd.nuevoAgente%",
         "category": "Lucas"
       },
       {
         "command": "lucas.configurar",
-        "title": "Configurar cuentas",
+        "title": "%cmd.configurar%",
         "category": "Lucas"
       },
       {
         "command": "lucas.remoto",
-        "title": "Acceso desde el celular",
+        "title": "%cmd.remoto%",
         "category": "Lucas"
       },
       {
         "command": "lucas.agentes",
-        "title": "Squads",
+        "title": "%cmd.agentes%",
         "category": "Lucas"
       }
     ],
@@ -101,16 +101,22 @@
     "configuration": {
       "title": "Lucas Agents",
       "properties": {
+        "lucas.idioma": {
+          "type": "string",
+          "enum": ["es", "en", "pt"],
+          "enumDescriptions": ["Español", "English", "Português (Brasil)"],
+          "description": "%cfg.idioma%"
+        },
         "lucas.topeVueltas": {
           "type": "number",
           "default": 10,
           "minimum": 1,
-          "description": "Máximo de pedidos entre agentes por cada mensaje tuyo."
+          "description": "%cfg.topeVueltas%"
         },
         "lucas.remoto.puerto": {
           "type": "number",
           "default": 7777,
-          "description": "Puerto local (solo 127.0.0.1) del acceso desde el celular. Tailscale Serve lo publica en tu tailnet."
+          "description": "%cfg.puerto%"
         }
       }
     }

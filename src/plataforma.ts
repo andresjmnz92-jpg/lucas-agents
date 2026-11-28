@@ -1,6 +1,7 @@
 // src/plataforma.ts — todo lo que cambia entre Windows, macOS y Linux. `p` se puede simular en las pruebas.
 import { execFile, type ChildProcess } from "node:child_process";
 import { join, posix, win32 } from "node:path";
+import { t } from "../media/i18n";
 
 type P = NodeJS.Platform;
 export const esWindows = (p: P = process.platform) => p === "win32";
@@ -56,5 +57,4 @@ export function comandosPegar(ruta: string, p: P = process.platform): { cmd: str
 }
 
 export const SIN_HERRAMIENTA_PEGAR = (p: P = process.platform) =>
-  `No encontré cómo leer el portapapeles (${p === "darwin" ? "instala pngpaste o usa osascript" : esWindows(p) ? "falta powershell" : "instala wl-clipboard o xclip"}). ` +
-  "Mientras tanto, arrastra la imagen a la terminal o pégala en el panel de la extensión.";
+  t("pl.pegar", { x: t(p === "darwin" ? "pl.pegar.mac" : esWindows(p) ? "pl.pegar.win" : "pl.pegar.linux") });

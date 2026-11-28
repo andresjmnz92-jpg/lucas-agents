@@ -1,0 +1,11 @@
+{
+  "cmd.abrir": "Open chat",
+  "cmd.abrirEnEditor": "Open in a tab",
+  "cmd.nuevoAgente": "New agent",
+  "cmd.configurar": "Set up accounts",
+  "cmd.remoto": "Access from your phone",
+  "cmd.agentes": "Squads",
+  "cfg.idioma": "Language of the Lucas panel and its agents. If unset, it follows VS Code's language.",
+  "cfg.topeVueltas": "Max requests between agents for each message you send.",
+  "cfg.puerto": "Local port (127.0.0.1 only) for phone access. Tailscale Serve publishes it on your tailnet."
+}

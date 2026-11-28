@@ -17,13 +17,14 @@ import { clasificarClaude, modeloPara, type Modelo } from "./modelos";
 import { PuenteEquipos } from "./equipos-vista";
 import { raiz } from "./lucas-dir";
 import { aBarras } from "./plataforma";
+import { t, idioma } from "../media/i18n";
 
 type DelWebview =
   | { t: "listo" } | { t: "parar" } | { t: "nuevo" } | { t: "historial" } | { t: "adjuntarArchivo" } | { t: "adjuntarSeleccion" }
   | { t: "enviar"; texto: string; imagenes: { tipo: string; datos: string }[] }
   | { t: "permiso"; id: string; ok: boolean; valor?: string } | { t: "abrirHilo"; archivo: string }
   | { t: "diff"; archivo: string } | { t: "rechazar"; archivo: string } | { t: "agente"; nombre: string }
-  | { t: "configurar" } | { t: "remoto" } | { t: "actualizarPlantilla" } | { t: "prefs"; prefs: Prefs } | { t: "renombrar"; texto: string } | { t: "soltar"; uris: string[] } | { t: "cuenta"; motor: MotorId; accion: "apikey" | "suscripcion" | "borrar" }
+  | { t: "configurar" } | { t: "idioma"; idioma: string } | { t: "remoto" } | { t: "actualizarPlantilla" } | { t: "prefs"; prefs: Prefs } | { t: "renombrar"; texto: string } | { t: "soltar"; uris: string[] } | { t: "cuenta"; motor: MotorId; accion: "apikey" | "suscripcion" | "borrar" }
   | { t: "listarBeats" } | { t: "correrYa"; nombre: string } | { t: "pausar"; nombre: string; pausado: boolean } | { t: "abrirHiloBeat"; hilo: string }
   | { t: "editarAgente"; nombre: string } | { t: "crear"; o: Parameters<Beats["crear"]>[0] };
 type Cuenta = { modo: Modo; ok: boolean; texto: string };
@@ -40,6 +41,8 @@ export class Vista implements vscode.WebviewViewProvider {
   private beats?: Beats;
   private equipos?: PuenteEquipos;
   constructor(private ctx: vscode.ExtensionContext) {}
+  /** extension.ts lo llama al cambiar `lucas.idioma`: las vistas abiertas se traducen sin recargar. */
+  avisarIdioma() { this.enviar({ t: "idioma", idioma: idioma() }); }
 
   // Modo por motor en globalState; las keys solo en SecretStorage. Sin elegir, API key.
   private modo = (m: MotorId) => this.ctx.globalState.get<Modo>(`lucas.modo.${m}`) ?? "apikey";
@@ -48,9 +51,9 @@ export class Vista implements vscode.WebviewViewProvider {
       const r = {} as Record<MotorId, Cuenta>;
       for (const m of ["claude", "codex"] as const) {
         const modo = this.modo(m);
-        r[m] = { modo, ...(!(await enPath(m)) ? { ok: false, texto: INSTALAR[m] }
+        r[m] = { modo, ...(!(await enPath(m)) ? { ok: false, texto: INSTALAR(m) }
           : modo === "suscripcion" ? await comprobarSuscripcion(m).catch((e) => ({ ok: false, texto: (e as Error).message }))
-          : (await this.ctx.secrets.get(`lucas.key.${m}`)) ? { ok: true, texto: "API key guardada" } : { ok: false, texto: "Falta la API key" }) };
+          : (await this.ctx.secrets.get(`lucas.key.${m}`)) ? { ok: true, texto: t("h.key.ok") } : { ok: false, texto: t("h.key.falta") }) };
       }
       return r;
     })();
@@ -58,7 +61,7 @@ export class Vista implements vscode.WebviewViewProvider {
   }
   private env = async (m: MotorId) => {
     const c = (await this.estadoCuentas())[m];
-    if (!c.ok) throw new Error(`${m} no está listo: ${c.texto}`);
+    if (!c.ok) throw new Error(t("h.nolisto", { m, x: c.texto }));
     return envMotor(m, c.modo, await this.ctx.secrets.get(`lucas.key.${m}`), process.env);
   };
   async configurar(refrescar = false) {
@@ -69,7 +72,7 @@ export class Vista implements vscode.WebviewViewProvider {
     if (accion === "borrar") await this.ctx.secrets.delete(`lucas.key.${motor}`);
     else {
       if (accion === "apikey") {
-        const key = await vscode.window.showInputBox({ prompt: `API key de ${motor}`, password: true, ignoreFocusOut: true });
+        const key = await vscode.window.showInputBox({ prompt: t("h.key.prompt", { m: motor }), password: true, ignoreFocusOut: true });
         if (!key?.trim()) return;
         await this.ctx.secrets.store(`lucas.key.${motor}`, key.trim());
       }
@@ -86,8 +89,8 @@ export class Vista implements vscode.WebviewViewProvider {
     b.onResultado(async (r) => {
       this.enviar({ t: "beat", r });
       const icono = { ok: "✔", error: "✗", corriendo: "⏳", "saltado-tope": "⛔" }[r.estado];
-      const texto = `${icono} ${r.agente} ${r.estado === "saltado-tope" ? "llegó a su tope de beats de hoy" : "terminó su beat"}: ${r.resumen.split("\n")[0]}`;
-      const ver = await (r.estado === "error" ? vscode.window.showErrorMessage : vscode.window.showInformationMessage)(texto, "Ver");
+      const texto = `${icono} ${r.agente} ${t(r.estado === "saltado-tope" ? "h.beat.tope" : "beat.termino")}: ${r.resumen.split("\n")[0]}`;
+      const ver = await (r.estado === "error" ? vscode.window.showErrorMessage : vscode.window.showInformationMessage)(texto, t("h.ver"));
       if (ver) { await vscode.commands.executeCommand("lucas.chat.focus"); await this.recibir({ t: "abrirHiloBeat", hilo: r.hilo }, () => {}); }
     });
     this.enviarBeats();
@@ -140,7 +143,7 @@ export class Vista implements vscode.WebviewViewProvider {
         alCrear: (emitir = this.emitir) => modeloAlCrear({ prefs: this.prefs, modelos: this.modelos,
           clasificar: async (t) => clasificarClaude(t, await this.env("claude")) }, this.preguntarModeloCon(emitir)),
         abrir: async (ruta) => { await mkdir(join(ruta, ".."), { recursive: true }); await writeFile(ruta, "", { flag: "a" }); await vscode.window.showTextDocument(vscode.Uri.file(ruta)); },
-        confirmar: async (texto, boton = "Despedir") => (await vscode.window.showWarningMessage(texto, { modal: true }, boton)) === boton,
+        confirmar: async (texto, boton = t("despedir")) => (await vscode.window.showWarningMessage(texto, { modal: true }, boton)) === boton,
         notificar: (r) => void vscode.window.showInformationMessage(`📋 ${r.equipo}: ${r.texto.split("\n")[0].slice(0, 200)}`) });
       this.usarBeats(beats);
     }
@@ -169,7 +172,7 @@ export class Vista implements vscode.WebviewViewProvider {
     w.options = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(this.ctx.extensionUri, "dist"), vscode.Uri.joinPath(this.ctx.extensionUri, "media")] };
     const nonce = randomBytes(16).toString("base64");
     const uri = (...p: string[]) => w.asWebviewUri(vscode.Uri.joinPath(this.ctx.extensionUri, ...p));
-    w.html = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
+    w.html = `<!DOCTYPE html><html lang="${idioma()}"><head><meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${w.cspSource}; img-src ${w.cspSource} data:; script-src 'nonce-${nonce}';">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><link rel="stylesheet" href="${uri("media", "estilos.css")}"></head>
 <body><script nonce="${nonce}" src="${uri("dist", "webview.js")}"></script></body></html>`;
@@ -180,7 +183,7 @@ export class Vista implements vscode.WebviewViewProvider {
   /** Acceso desde el celular: servidor en 127.0.0.1 que Tailscale Serve publica solo dentro de la tailnet. */
   apagarRemoto() { this.remoto?.cerrar(); this.remoto = undefined; this.barra?.dispose(); this.barra = undefined; }
   async alternarRemoto() {
-    if (this.remoto) { this.apagarRemoto(); return void vscode.window.showInformationMessage("Lucas remoto apagado."); }
+    if (this.remoto) { this.apagarRemoto(); return void vscode.window.showInformationMessage(t("h.remoto.off")); }
     const puerto = vscode.workspace.getConfiguration("lucas").get("remoto.puerto", 7777);
     const r = new Remoto({ puerto, raiz: this.ctx.extensionPath,
       recibir: (m) => void this.recibir(m as DelWebview, (x) => r.emitir(x), true).catch((err) =>
@@ -189,16 +192,15 @@ export class Vista implements vscode.WebviewViewProvider {
         const s = await this.sesion()?.catch(() => undefined);
         if (!s) return [{ t: "sinCarpeta" }];
         const eventos = [...await Hilo.leer(s.archivoHilo), ...[...this.permisos.values()].map((p) => p.e)];
-        return [{ t: "reset", eventos }];
+        return [{ t: "idioma", idioma: idioma() }, { t: "reset", eventos }];
       } });
     await r.iniciar();
     this.remoto = r;
     this.barra = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right);
-    this.barra.text = "📱 Lucas remoto"; this.barra.tooltip = `PIN ${r.pin}. Clic para apagar.`; this.barra.command = "lucas.remoto";
+    this.barra.text = t("h.remoto.barra"); this.barra.tooltip = t("h.remoto.pin", { p: r.pin }); this.barra.command = "lucas.remoto";
     this.barra.show();
     const comando = `tailscale serve --bg ${puerto}`;
-    const b = await vscode.window.showInformationMessage(`Lucas remoto encendido. PIN: ${r.pin}. En el PC corre una vez "${comando}"; ` +
-      "luego abre en el celular la URL https://<tu-pc>.<tu-tailnet>.ts.net que muestra \"tailscale serve status\".", "Copiar comando de Tailscale");
+    const b = await vscode.window.showInformationMessage(t("h.remoto.on", { p: r.pin, c: comando }), t("h.remoto.copiar"));
     if (b) await vscode.env.clipboard.writeText(comando);
   }
 
@@ -231,7 +233,7 @@ export class Vista implements vscode.WebviewViewProvider {
         codex: codex.length ? codex : undefined });
     } catch (err) {
       this.enviar({ t: "estado", hilo: basename(s.archivoHilo), trabajando: s.trabajando, agentes: s.agentes.map((a) => a.nombre), orquestador: s.orquestador.nombre, prefs: {} });
-      this.emitir({ t: "error", de: "sistema", texto: `No pude leer todo el estado: ${(err as Error).message}`, ts: Date.now() });
+      this.emitir({ t: "error", de: "sistema", texto: t("h.estado", { x: (err as Error).message }), ts: Date.now() });
     }
   }
 
@@ -239,6 +241,7 @@ export class Vista implements vscode.WebviewViewProvider {
     if (m.t === "permiso") { this.permisos.get(m.id)?.ok(m.ok, m.valor); this.permisos.delete(m.id); return; }
     if (m.t === "remoto") return this.alternarRemoto();
     if (m.t === "configurar") return this.configurar(true);
+    if (m.t === "idioma") return void vscode.workspace.getConfiguration("lucas").update("idioma", m.idioma, vscode.ConfigurationTarget.Global);
     if (m.t === "cuenta") return this.cuenta(m.motor, m.accion);
     if (m.t === "prefs") return void this.ctx.globalState.update("lucas.prefs", m.prefs);
     if (m.t === "listarBeats") return this.enviarBeats();
@@ -248,17 +251,18 @@ export class Vista implements vscode.WebviewViewProvider {
       if (m.t === "correrYa") return void this.beats.correrYa(m.nombre).catch((err) =>
         this.emitir({ t: "error", de: m.nombre, texto: (err as Error).message, ts: Date.now() }));  // el beat corre en segundo plano
       if (m.t === "pausar") return this.beats.pausar(m.nombre, m.pausado);
-      if (!/^[\w-]+$/.test(m.o.nombre)) return responder({ t: "crearError", texto: "Solo letras, números, - y _" });
+      if (!/^[\w-]+$/.test(m.o.nombre)) return responder({ t: "crearError", texto: t("v.caracteres") });
       try { for (const a of await this.beats.crear(m.o)) void vscode.window.showWarningMessage(a); } catch (err) { return responder({ t: "crearError", texto: (err as Error).message }); }
       responder({ t: "creado", nombre: m.o.nombre });
       return this.enviarBeats();
     }
+    if (m.t === "listo") responder({ t: "idioma", idioma: idioma() });
     if (m.t === "listo" && !this.catalogado) { this.catalogado = true; void this.refrescarCatalogo(); }
     if (m.t === "listo" && (this.mostrarCuentas || !this.ctx.globalState.get(`lucas.modo.claude`))) {
       this.mostrarCuentas = false; void this.configurar();
     }
     if (m.t === "nuevo" && (await this.sesion()?.catch(() => undefined))?.trabajando)  // rehacer la Sesion dejaría el turno viejo vivo en el chat nuevo
-      throw new Error("Hay un turno en curso: páralo o espera a que termine antes de empezar un hilo nuevo.");
+      throw new Error(t("h.turno"));
     const p = this.sesion(m.t === "nuevo");
     if (!p) { this.enviar({ t: "sinCarpeta" }); return; }
     const s = await p;
@@ -273,7 +277,7 @@ export class Vista implements vscode.WebviewViewProvider {
           const ruta = vscode.Uri.parse(u).fsPath, rel = aBarras(relative(cwd, ruta));
           const tipo = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" }[ruta.split(".").pop()!.toLowerCase()];
           if (tipo) responder({ t: "imagen", tipo, datos: (await readFile(ruta)).toString("base64") });
-          else if (rel.startsWith("..") || isAbsolute(rel)) throw new Error(`Fuera de la carpeta del proyecto: ${ruta}`);
+          else if (rel.startsWith("..") || isAbsolute(rel)) throw new Error(t("h.fuera.proyecto", { x: ruta }));
           else responder({ t: "insertar", texto: `#${rel} ` });
         }
         return;
@@ -282,21 +286,20 @@ export class Vista implements vscode.WebviewViewProvider {
       case "agente": return this.nuevoAgente(m.nombre);
       case "abrirHiloBeat": { const eventos = await s.abrirHilo(basename(m.hilo)); this.enviar({ t: "reset", eventos }); this.enviar({ t: "verChat" }); return this.estado(s); }
       case "actualizarPlantilla": {
-        const ok = await vscode.window.showWarningMessage("¿Reescribir .lucas/lucas/claude/AGENTS.md con la plantilla nueva (permisos: editar)? Se pierden los cambios que le hayas hecho.",
-          { modal: true }, "Actualizar");
-        if (ok !== "Actualizar") return;
-        await copyFile(join(this.ctx.extensionPath, "plantillas", "claude.md"), join(s.dirAgentes, "claude", "AGENTS.md"));
-        vscode.window.showInformationMessage("Plantilla actualizada. Empieza un hilo nuevo (/nuevo) para cargarla.");
+        const ok = await vscode.window.showWarningMessage(t("h.plantilla"), { modal: true }, t("h.actualizar"));
+        if (ok !== t("h.actualizar")) return;
+        await copyFile(join(this.ctx.extensionPath, "plantillas", ...idioma() === "es" ? [] : [idioma()], "claude.md"), join(s.dirAgentes, "claude", "AGENTS.md"));
+        vscode.window.showInformationMessage(t("h.plantilla.ok"));
         return;
       }
       case "rechazar": {
         const rel = relative(cwd, resolve(cwd, m.archivo));
-        if (rel.startsWith("..") || isAbsolute(rel)) throw new Error(`Fuera de la carpeta: ${m.archivo}`);
+        if (rel.startsWith("..") || isAbsolute(rel)) throw new Error(t("h.fuera", { x: m.archivo }));
         return rechazar(cwd, m.archivo);
       }
       case "diff": {
         const rel = relative(cwd, resolve(cwd, m.archivo));
-        if (rel.startsWith("..") || isAbsolute(rel)) throw new Error(`Fuera de la carpeta: ${m.archivo}`);
+        if (rel.startsWith("..") || isAbsolute(rel)) throw new Error(t("h.fuera", { x: m.archivo }));
         return web ? responder({ t: "diffTexto", archivo: m.archivo, texto: await verDiff(cwd, m.archivo) }) : this.verDiff(cwd, m.archivo);
       }
       case "adjuntarArchivo": {
@@ -317,7 +320,7 @@ export class Vista implements vscode.WebviewViewProvider {
       case "enviar": {
         const c = (await this.estadoCuentas()).claude;
         if (!c.ok) {
-          this.emitir({ t: "error", de: "sistema", texto: `Claude no está listo (${c.texto}). Configúralo con el engranaje.`, ts: Date.now() });
+          this.emitir({ t: "error", de: "sistema", texto: t("h.claude.nolisto", { x: c.texto }), ts: Date.now() });
           responder({ t: "insertar", texto: m.texto });  // el texto vuelve a la caja: no se pierde
           void this.configurar(true);
           return this.estado(s);
@@ -344,17 +347,17 @@ export class Vista implements vscode.WebviewViewProvider {
     const uri = vscode.Uri.file(join(cwd, archivo));
     const git = vscode.extensions.getExtension("vscode.git");
     const api = git && (git.isActive ? git.exports : await git.activate())?.getAPI(1);
-    if (api) await vscode.commands.executeCommand("vscode.diff", api.toGitUri(uri, "HEAD"), uri, `${archivo} (HEAD ↔ disco)`);
+    if (api) await vscode.commands.executeCommand("vscode.diff", api.toGitUri(uri, "HEAD"), uri, t("h.diff", { a: archivo }));
     else await vscode.window.showTextDocument(uri);
   }
 
   async nuevoAgente(nombre?: string) {
     const p = this.sesion();
-    if (!p) return void vscode.window.showWarningMessage("Abre una carpeta primero.");
-    nombre ||= await vscode.window.showInputBox({ prompt: "Nombre del agente nuevo", validateInput: (v) => /^[\w-]+$/.test(v) ? undefined : "Solo letras, números, - y _" });
+    if (!p) return void vscode.window.showWarningMessage(t("h.carpeta"));
+    nombre ||= await vscode.window.showInputBox({ prompt: t("h.agente.prompt"), validateInput: (v) => /^[\w-]+$/.test(v) ? undefined : t("v.caracteres") });
     if (!nombre) return;
     const ruta = await (await p).nuevoAgente(nombre);
     await vscode.window.showTextDocument(vscode.Uri.file(ruta));
-    vscode.window.showInformationMessage("Edítalo y empieza un hilo nuevo (/nuevo) para cargarlo.");
+    vscode.window.showInformationMessage(t("h.agente.edita"));
   }
 }
