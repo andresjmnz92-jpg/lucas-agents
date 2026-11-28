@@ -2,7 +2,7 @@
   "name": "lucas-agents",
   "displayName": "Lucas Agents",
   "description": "Chat con Claude Code y Codex en un mismo hilo. Squads, beats, herramientas y hooks. / Claude Code and Codex in one chat thread.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "AndresJimenez",
   "license": "MIT",
   "repository": {
@@ -13,8 +13,21 @@
     "url": "https://github.com/andresjmnz92-jpg/lucas-agents/issues"
   },
   "homepage": "https://github.com/andresjmnz92-jpg/lucas-agents#readme",
-  "keywords": ["claude", "claude code", "codex", "chat", "ai", "agents", "multi-agent", "squads"],
-  "categories": ["AI", "Chat", "Other"],
+  "keywords": [
+    "claude",
+    "claude code",
+    "codex",
+    "chat",
+    "ai",
+    "agents",
+    "multi-agent",
+    "squads"
+  ],
+  "categories": [
+    "AI",
+    "Chat",
+    "Other"
+  ],
   "galleryBanner": {
     "color": "#1b1b1b",
     "theme": "dark"
@@ -87,6 +100,15 @@
         "command": "lucas.agentes",
         "title": "%cmd.agentes%",
         "category": "Lucas"
+      },
+      {
+        "command": "lucas.abrirLucas",
+        "title": "%cmd.abrirLucas%",
+        "category": "Lucas",
+        "icon": {
+          "light": "logo/lucas.svg",
+          "dark": "logo/lucas.svg"
+        }
       }
     ],
     "menus": {
@@ -96,6 +118,12 @@
           "when": "view == lucas.chat",
           "group": "navigation"
         }
+      ],
+      "editor/title": [
+        {
+          "command": "lucas.abrirLucas",
+          "group": "navigation"
+        }
       ]
     },
     "configuration": {
@@ -103,8 +131,16 @@
       "properties": {
         "lucas.idioma": {
           "type": "string",
-          "enum": ["es", "en", "pt"],
-          "enumDescriptions": ["Español", "English", "Português (Brasil)"],
+          "enum": [
+            "es",
+            "en",
+            "pt"
+          ],
+          "enumDescriptions": [
+            "Español",
+            "English",
+            "Português (Brasil)"
+          ],
           "description": "%cfg.idioma%"
         },
         "lucas.topeVueltas": {

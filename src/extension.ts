@@ -12,6 +12,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     vscode.window.registerWebviewViewProvider("lucas.chat", vista, { webviewOptions: { retainContextWhenHidden: true } }),
     vscode.commands.registerCommand("lucas.abrir", () => vscode.commands.executeCommand("lucas.chat.focus")),
     vscode.commands.registerCommand("lucas.abrirEnEditor", () => vista.abrirEnEditor()),
+    vscode.commands.registerCommand("lucas.abrirLucas", () => vista.abrirEnEditor()),
     vscode.commands.registerCommand("lucas.nuevoAgente", () => vista.nuevoAgente()),
     vscode.commands.registerCommand("lucas.remoto", () => vista.alternarRemoto()),
     vscode.commands.registerCommand("lucas.agentes", () => vista.mostrarAgentes()),

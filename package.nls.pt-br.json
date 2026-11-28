@@ -7,5 +7,6 @@
   "cmd.agentes": "Squads",
   "cfg.idioma": "Idioma do painel do Lucas e dos seus agentes. Se não for escolhido, segue o idioma do VS Code.",
   "cfg.topeVueltas": "Máximo de pedidos entre agentes para cada mensagem sua.",
-  "cfg.puerto": "Porta local (somente 127.0.0.1) do acesso pelo celular. O Tailscale Serve a publica na sua tailnet."
+  "cfg.puerto": "Porta local (somente 127.0.0.1) do acesso pelo celular. O Tailscale Serve a publica na sua tailnet.",
+  "cmd.abrirLucas": "Abrir Lucas Agents"
 }
