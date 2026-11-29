@@ -9,7 +9,7 @@ import { SesionClaude, resumirClaude, tituloClaude, type PedirPermiso, type Pref
 import { correrCodex, ESFUERZOS_CODEX, type Sandbox } from "./codex";
 import { argsHooksCodex, lineasCodex } from "./extras";
 import { buscarModelo, clasificarClaude, modeloPara, ALIAS_CLAUDE, NIVEL, type Categoria, type Eleccion, type Modelo } from "./modelos";
-import { archivosCambiados } from "./cambios";
+import { fotoCambios, cambiadosDesde } from "./cambios";
 import { expandirAdjuntos } from "./adjuntos";
 import type { MotorId } from "./cuentas";
 import type { Beats } from "./beats-tipos";
@@ -175,6 +175,7 @@ export class Sesion {
     if (this.abort) throw new Error(t("s.turno.curso"));
     this.abort = new AbortController();
     const { emitir, cwd } = this.o;
+    const antes = await fotoCambios(cwd).catch(() => new Map<string, string>());
     try {
       this.imagenesTurno = imagenes; this.vieronImagenes.clear();
       const texto = await expandirAdjuntos(entrada, cwd);
@@ -194,7 +195,7 @@ export class Sesion {
       emitir({ t: "error", de: "sistema", texto: (err as Error).message, ts: Date.now() });
     } finally {
       this.abort = undefined;
-      const archivos = await archivosCambiados(cwd).catch(() => []);
+      const archivos = await cambiadosDesde(cwd, antes).catch(() => []);
       if (archivos.length) emitir({ t: "cambios", archivos, ts: Date.now() });
     }
   }

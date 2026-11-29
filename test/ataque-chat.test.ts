@@ -24,7 +24,7 @@ async function enTurno() {
   let soltar!: (v: string) => void;
   const c = await crear({ orquestar: () => new Promise((ok) => (soltar = ok)) });
   const turno = c.s.turno("largo", []);
-  await espera();
+  while (!soltar) await espera();  // el turno toma primero la foto de git
   return { ...c, turno, soltar: () => soltar("fin") };
 }
 

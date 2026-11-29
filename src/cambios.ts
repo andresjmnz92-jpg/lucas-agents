@@ -2,7 +2,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { join } from "node:path";
-import { rm } from "node:fs/promises";
+import { rm, stat } from "node:fs/promises";
 import { t } from "../media/i18n";
 
 const run = promisify(execFile);
@@ -21,6 +21,19 @@ export async function archivosCambiados(cwd: string): Promise<string[]> {
     if (/[RC]/.test(partes[i].slice(0, 2))) i++;  // renombre/copia: la ruta de origen viene en la parte siguiente
   }
   return archivos.filter((f) => !/^(\.multiagente|\.multiagente\.migrado|\.lucas)\//.test(f));
+}
+
+/** Foto de los archivos sucios con su huella (mtime+tamaño; "-" si no existe, p. ej. borrado). */
+export async function fotoCambios(cwd: string): Promise<Map<string, string>> {
+  const foto = new Map<string, string>();
+  for (const f of await archivosCambiados(cwd))
+    foto.set(f, await stat(join(cwd, f)).then((s) => `${s.mtimeMs}:${s.size}`, () => "-"));
+  return foto;
+}
+
+/** Solo lo nuevo o modificado desde `antes`: lo que ya estaba sucio e intacto no es de este turno. */
+export async function cambiadosDesde(cwd: string, antes: Map<string, string>): Promise<string[]> {
+  return [...(await fotoCambios(cwd))].filter(([f, huella]) => antes.get(f) !== huella).map(([f]) => f);
 }
 
 export async function verDiff(cwd: string, archivo?: string): Promise<string> {

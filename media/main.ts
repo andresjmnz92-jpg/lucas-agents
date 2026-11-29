@@ -184,19 +184,27 @@ function pintar(e: Evento) {
       card.querySelector(".botones")!.innerHTML = t(ok ? "permitido" : "denegado");
     }, { once: true }));
   } else if (e.t === "cambios") {
-    const card = agregar(h("div", "tarjeta cambios", `<b>${t("cambios")}</b>`));
+    const n = e.archivos.length;
+    const card = agregar(h("div", "tarjeta cambios", `<details><summary>${t(n === 1 ? "cambios.1" : "cambios.n", { n })} · ${t("cambios.ver")}</summary></details>`));
+    const det = card.querySelector("details")!;
     for (const f of e.archivos) {
-      const fila = h("div", "fila", `<code></code><span class="esp"></span><button data-a="diff">${t("ver.diff")}</button><button data-a="aceptar">${t("aceptar")}</button><button data-a="rechazar">${t("rechazar")}</button>`);
+      const fila = h("div", "fila", `<code></code><span class="esp"></span><button data-a="diff">${t("ver.diff")}</button><button class="enlace discreto" data-a="rechazar">${t("rechazar")}</button>`);
       fila.querySelector("code")!.textContent = f;
       fila.addEventListener("click", (ev) => {
         const a = (ev.target as HTMLElement).dataset.a;
         if (a === "diff") post({ t: "diff", archivo: f });
-        if (a === "rechazar") post({ t: "rechazar", archivo: f });
-        if (a === "aceptar" || a === "rechazar") fila.remove();
-        if (!card.querySelector(".fila")) card.remove();
+        if (a === "rechazar") { post({ t: "rechazar", archivo: f }); fila.remove(); if (!card.querySelector(".fila")) card.remove(); }
       });
-      card.append(fila);
+      det.append(fila);
     }
+    const pie = h("div", "botones", `<button data-a="todo">${t("deshacer.todo")}</button>`);
+    pie.addEventListener("click", (ev) => {
+      const a = (ev.target as HTMLElement).dataset.a;
+      if (a === "todo") pie.innerHTML = `<span>${t("deshacer.seguro", { n })}</span><button class="primario" data-a="si">${t("deshacer.si")}</button><button data-a="no">${t("cancelar")}</button>`;
+      if (a === "no") pie.innerHTML = `<button data-a="todo">${t("deshacer.todo")}</button>`;
+      if (a === "si") { card.querySelectorAll("code").forEach((c) => post({ t: "rechazar", archivo: c.textContent })); card.remove(); }
+    });
+    det.append(pie);
   } else if (e.t === "error") {
     const el = agregar(h("div", "error")); el.textContent = `✗ ${e.de}: ${e.texto}`;
   }

@@ -144,6 +144,10 @@ button.enlace:hover { background: none; text-decoration: underline; }
 .extra { display: flex; gap: 6px; align-items: baseline; padding-left: 12px; }
 .extra .nota { flex: 1; margin: 0; }
 .extra .enlace { background: none; border: 0; padding: 0; color: var(--vscode-textLink-foreground); cursor: pointer; font-family: var(--vscode-editor-font-family); }
+.cambios summary { cursor: pointer; }
+.cambios details { display: flex; flex-direction: column; gap: 6px; }
+.cambios button.discreto { opacity: 0.6; }
+.cambios button.discreto:hover { opacity: 1; }
 /* panel estrecho: el nombre del archivo arriba, los botones abajo */
 @media (max-width: 300px) {
   .cambios .fila { flex-wrap: wrap; }

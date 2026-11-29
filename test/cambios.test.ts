@@ -53,3 +53,15 @@ it("#20 rechazar solo toca archivos de archivosCambiados y nunca .lucas/", async
   await expect(rechazar(dir, "a.txt")).rejects.toThrow(/no está entre los cambiados/);  // sin cambios: nada que deshacer
   expect(existsSync(join(dir, ".lucas", "squads", "x.md"))).toBe(true);
 });
+
+it("fotoCambios/cambiadosDesde: solo lo cambiado después de la foto", async () => {
+  const { fotoCambios, cambiadosDesde } = await import("../src/cambios");
+  await writeFile(join(dir, "sucio.txt"), "ya estaba\n");
+  await writeFile(join(dir, "a.txt"), "dos\n");
+  const antes = await fotoCambios(dir);
+  expect(await cambiadosDesde(dir, antes)).toEqual([]);  // turno sin tocar nada: sin tarjeta
+  await writeFile(join(dir, "a.txt"), "tres, más largo\n");  // ya sucio, modificado en el turno
+  expect(await cambiadosDesde(dir, antes)).toEqual(["a.txt"]);
+  await writeFile(join(dir, "nuevo.txt"), "hola\n");
+  expect((await cambiadosDesde(dir, antes)).sort()).toEqual(["a.txt", "nuevo.txt"]);
+}, 15_000);

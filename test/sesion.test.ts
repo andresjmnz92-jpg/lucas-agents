@@ -1,6 +1,7 @@
 // test/sesion.test.ts
 import { it, expect } from "vitest";
-import { mkdtemp, readdir } from "node:fs/promises";
+import { mkdtemp, readdir, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Sesion } from "../src/sesion";
@@ -62,7 +63,7 @@ it("trabajando desde el primer instante y rechaza un segundo turno", async () =>
   const t = s.turno("uno", []);
   expect(s.trabajando).toBe(true);
   await expect(s.turno("dos", [])).rejects.toThrow(/turno en curso/);
-  await new Promise((r) => setTimeout(r, 10));
+  await hasta(() => !!soltar);  // el turno toma primero la foto de git
   soltar("ok"); await t;
   expect(s.trabajando).toBe(false);
 });
@@ -97,3 +98,17 @@ it("orquestador de la plantilla vieja (solo-lectura): se actualiza solo una vez 
   await writeFile(join(dir, "AGENTS.md"), viejo);  // si el usuario lo vuelve a poner a mano, se respeta
   expect(await Sesion.actualizarPlantilla(cwd, plantillas)).toBe(false);
 });
+
+it("el turno solo emite 'cambios' con lo que cambió en ese turno, no con todo git status", async () => {
+  let cwd = "";
+  const { s, eventos, cwd: d } = await crear({ orquestar: async (t) => {
+    if (t === "toca") { await writeFile(join(cwd, "previo.txt"), "cambio de Lucas, más largo\n"); await writeFile(join(cwd, "nuevo.txt"), "x\n"); }
+    return "ok"; } });
+  cwd = d;
+  execFileSync("git", ["init", "-q"], { cwd });
+  await writeFile(join(cwd, "previo.txt"), "sucio\n"); await writeFile(join(cwd, "otro.txt"), "sucio\n");
+  await s.turno("hola", []);
+  expect(eventos.filter((e) => e.t === "cambios")).toEqual([]);
+  await s.turno("toca", []);
+  expect((eventos.filter((e) => e.t === "cambios") as any[]).map((e) => e.archivos.sort())).toEqual([["nuevo.txt", "previo.txt"]]);
+}, 15_000);

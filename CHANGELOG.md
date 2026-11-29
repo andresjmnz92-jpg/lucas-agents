@@ -1,9 +1,13 @@
 # Changelog
 
-## 0.0.1 (sin publicar / unreleased)
+## 0.2.1
 
-- Chat con Claude Code y Codex en un mismo hilo. / Chat with Claude Code and Codex in one thread.
-- Squads con Managers y agentes con beats (despertares programados). / Squads with Managers and agents with beats (scheduled wake-ups).
-- Herramientas y hooks en código por agente. / Per-agent tools and hooks written in code.
-- Tarjetas de permiso, adjuntos, cambios con aceptar y rechazar. / Permission cards, attachments, accept or reject changes.
-- Acceso desde el celular con PIN y Tailscale. / Phone access with a PIN and Tailscale.
+- La tarjeta de cambios solo muestra los archivos que Lucas cambió en ese turno, plegada en una línea. Sin botón "Aceptar": Ver diff, Rechazar por archivo y Deshacer todo con confirmación. / The changes card only lists files Lucas changed in that turn, collapsed to one line. No "Accept" button: View diff, per-file Reject and Undo all with confirmation.
+
+## 0.2.0
+
+- Bienvenida por pasos, pantalla de cuentas, squads con misión completa y tope de agentes configurable (1-20). / Step-by-step welcome, accounts screen, squads with a full mission and a configurable agent cap (1-20).
+
+## 0.1.0
+
+- Chat con Claude Code y Codex en un mismo hilo, squads con beats, herramientas y hooks en código, acceso desde el celular. Español, inglés y portugués. / Chat with Claude Code and Codex in one thread, squads with beats, tools and hooks in code, phone access. Spanish, English and Portuguese.

@@ -7,7 +7,7 @@
      demo.html?vacio muestra el estado vacío; demo.html?menu abre el menú +; demo.html?w=300 fija el ancho del panel.
      demo.html?agentes abre el panel de agentes con beats; ?nuevo abre su formulario; ?movil usa la vista del celular.
      ?bienvenida&paso=2 abre la bienvenida en ese paso (&ok=claude marca motores conectados, &noinst=codex sin instalar);
-     ?cuentas abre la pantalla de Cuentas; ?squad el formulario de squad nuevo; ?chips abre el menú de Claude; ?claro usa el tema claro. -->
+     ?cuentas abre la pantalla de Cuentas; ?squad el formulario de squad nuevo; ?chips abre el menú de Claude; ?cambios abre la tarjeta de archivos cambiados; ?claro usa el tema claro. -->
 <style>
   :root {
     --vscode-font-family: "Segoe UI", system-ui, sans-serif; --vscode-font-size: 13px;
@@ -97,6 +97,7 @@
     await espera(300);
     ev({ t: "mensaje", de: "claude", para: "usuario", texto: "Hecho. Codex agregó la validación y una prueba. Revisa los cambios abajo. <script>alert('no')<\/script>" });
     ev({ t: "cambios", archivos: ["src/contacto.ts", "test/contacto.test.ts"] });
+    if (location.search.includes("cambios")) setTimeout(() => { document.querySelector(".cambios details").open = true; }, 100);
     ev({ t: "error", de: "revisor", texto: "Ejemplo de error" });
     ev({ t: "herramienta", de: "revisor", nombre: "Bash", detalle: '{"command":"git diff --stat"}' });
     enviar({ t: "estado", ...base, trabajando: false });
